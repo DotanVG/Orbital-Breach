@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CloseCode, ErrorCode, MatchMakeError, ServerError } from "@colyseus/sdk";
-import { MAX_RECONNECT_ATTEMPTS, MAX_SESSION_RECONNECT_ATTEMPTS, SESSION_RECONNECT_TIMEOUT_MS, sessionReconnectDelay, reconnectDelay, HTTP_ROOM_GONE, HTTP_ROOM_NOT_FOUND, isFinalReconnectRejection, isReconnectRoomGone } from "../client/src/net/reconnect";
+import { MAX_RECONNECT_ATTEMPTS, MAX_SESSION_RECONNECT_ATTEMPTS, SESSION_RECONNECT_TIMEOUT_MS, sessionReconnectDelay, reconnectDelay, HTTP_ROOM_GONE, HTTP_ROOM_NOT_FOUND, isFinalReconnectRejection, isReconnectRoomGone, isAmbiguousReconnectRejection } from "../client/src/net/reconnect";
 
 vi.mock("../client/src/net/endpoint", () => ({ getColyseusEndpoint: () => null }));
 const { NetClient } = await import("../client/src/net/client");
@@ -523,6 +523,7 @@ describe("DOT-137 recovery and menu cleanup", () => {
     ["room not found", new MatchMakeError("room not found", ErrorCode.MATCHMAKE_INVALID_ROOM_ID)],
   ])("ends recovery immediately on %s", async (_label, error) => {
     const first = makeRoom();
+    first.room.state.phase = "PLAYING";
     const { client, handle } = makeClient(first.handle);
     client.reconnect.mockRejectedValue(error);
     const net = new NetClient(handle);
@@ -627,7 +628,7 @@ describe("DOT-137 recovery and menu cleanup", () => {
     await net.disconnect();
   });
 
-  it("does one fresh lobby joinById after a real-SDK HTTP 410 and recovers as a new session", async () => {
+  it("does one fresh lobby joinById after explicit disposal on HTTP 410 and recovers as a new session", async () => {
     const first = makeRoom();
     const second = makeRoom("room-1", "pilot-2");
     const { client, handle } = makeClient(first.handle);
@@ -713,7 +714,7 @@ describe("DOT-137 recovery and menu cleanup", () => {
     await net.disconnect();
   });
 
-  it("goes to lost immediately on HTTP 410 mid-match, and Retry then joins by roomId", async () => {
+  it("goes to lost immediately on explicit disposal mid-match, and Retry then joins by roomId", async () => {
     const first = makeRoom();
     first.room.state.phase = "PLAYING";
     const second = makeRoom("room-1", "pilot-2");
@@ -746,7 +747,7 @@ describe("DOT-137 recovery and menu cleanup", () => {
     await net.disconnect();
   });
 
-  it("also goes to lost immediately on HTTP 410 during countdown", async () => {
+  it("also goes to lost immediately on explicit disposal during countdown", async () => {
     const first = makeRoom();
     first.room.state.phase = "COUNTDOWN";
     const { client, handle } = makeClient(first.handle);
@@ -795,8 +796,288 @@ describe("DOT-137 recovery and menu cleanup", () => {
   });
 });
 
+describe("DOT-137 post-remap recovery", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  const ambiguousErrors = [
+    ["bare HTTP 410", new MatchMakeError("reconnection token invalid or expired.", HTTP_ROOM_GONE)],
+    ["HTTP 410 + data.code 524", Object.assign(new MatchMakeError("reconnection token invalid or expired.", HTTP_ROOM_GONE), {
+      data: { code: ErrorCode.MATCHMAKE_EXPIRED },
+    })],
+  ] as const;
+
+  it.each(ambiguousErrors)("keeps %s retryable in the classifier", (_label, error) => {
+    expect(isFinalReconnectRejection(error)).toBe(false);
+    expect(isReconnectRoomGone(error)).toBe(false);
+    expect(isAmbiguousReconnectRejection(error)).toBe(true);
+  });
+
+  for (const phase of ["LOBBY", "COUNTDOWN", "PLAYING", "ROUND_END"]) {
+    it.each(ambiguousErrors)("recovers the same seat after %s during " + phase, async (_label, error) => {
+      const first = makeRoom();
+      first.room.state.phase = phase;
+      const recovered = makeRoom();
+      recovered.room.state.phase = phase;
+      const { client, handle } = makeClient(first.handle);
+      client.reconnect.mockRejectedValue(error);
+      const net = new NetClient(handle);
+      const status = vi.fn(); net.onConnectionStatus = status;
+      const lost = vi.fn(); net.onLeave = lost;
+      await net.connect({ name: "Pilot" });
+      first.callbacks.leave(4010);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(status).toHaveBeenLastCalledWith("reconnecting");
+      expect(client.joinById).not.toHaveBeenCalled();
+      expect(lost).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(11_499);
+      expect(client.reconnect).toHaveBeenCalledTimes(4);
+      client.reconnect.mockResolvedValue(recovered.handle);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(client.reconnect).toHaveBeenNthCalledWith(5, first.room.reconnectionToken);
+      expect(net.getSessionId()).toBe(first.room.sessionId);
+      expect(status).toHaveBeenLastCalledWith("connected");
+      expect(status).not.toHaveBeenCalledWith("lost");
+      expect(client.joinById).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      await net.disconnect();
+    });
+
+    it.each(ambiguousErrors)("uses all six attempts and the 18s deadline for %s during " + phase, async (_label, error) => {
+      const first = makeRoom();
+      first.room.state.phase = phase;
+      const { client, handle } = makeClient(first.handle);
+      client.reconnect.mockRejectedValue(error);
+      client.joinById.mockRejectedValue(error);
+      const net = new NetClient(handle);
+      const status = vi.fn(); net.onConnectionStatus = status;
+      const lost = vi.fn(); net.onLeave = lost;
+      await net.connect({ name: "Pilot" });
+      first.callbacks.leave(4010);
+      await vi.advanceTimersByTimeAsync(SESSION_RECONNECT_TIMEOUT_MS - 1);
+      expect(client.reconnect).toHaveBeenCalledTimes(MAX_SESSION_RECONNECT_ATTEMPTS);
+      expect(client.joinById).not.toHaveBeenCalled();
+      expect(status).toHaveBeenLastCalledWith("reconnecting");
+      expect(lost).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(status).toHaveBeenLastCalledWith("lost");
+      expect(lost).toHaveBeenCalledTimes(1);
+      expect(client.joinById).toHaveBeenCalledTimes(phase === "LOBBY" ? 1 : 0);
+      await vi.runAllTimersAsync();
+      expect(client.reconnect).toHaveBeenCalledTimes(MAX_SESSION_RECONNECT_ATTEMPTS);
+      expect(client.joinById).toHaveBeenCalledTimes(phase === "LOBBY" ? 1 : 0);
+      expect(vi.getTimerCount()).toBe(0);
+      if (phase !== "LOBBY") {
+        client.joinById.mockResolvedValue(makeRoom("room-1", "pilot-2").handle);
+        net.retry();
+        await vi.runAllTimersAsync();
+        expect(client.joinById).toHaveBeenCalledExactlyOnceWith("room-1", { name: "Pilot" });
+        expect(status).toHaveBeenLastCalledWith("connected");
+      }
+      await net.disconnect();
+    });
+
+    it("keeps bare HTTP 404 final during " + phase, async () => {
+      const first = makeRoom();
+      first.room.state.phase = phase;
+      const { client, handle } = makeClient(first.handle);
+      client.reconnect.mockRejectedValue(new MatchMakeError("room not found", HTTP_ROOM_NOT_FOUND));
+      const net = new NetClient(handle);
+      const status = vi.fn(); net.onConnectionStatus = status;
+      const lost = vi.fn(); net.onLeave = lost;
+      await net.connect({ name: "Pilot" });
+      first.callbacks.leave(4010);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(status).toHaveBeenLastCalledWith("lost");
+      expect(lost).toHaveBeenCalledTimes(1);
+      await vi.runAllTimersAsync();
+      expect(client.reconnect).toHaveBeenCalledTimes(1);
+      expect(client.joinById).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      await net.disconnect();
+    });
+  }
+
+  it.each([
+    ["original 522", new MatchMakeError("invalid room", ErrorCode.MATCHMAKE_INVALID_ROOM_ID)],
+    ["HTTP 410 + data.code 522", Object.assign(new MatchMakeError("invalid room", HTTP_ROOM_GONE), {
+      data: { code: ErrorCode.MATCHMAKE_INVALID_ROOM_ID },
+    })],
+    ["explicit SDK disposal", new MatchMakeError('room "room-1" has been disposed.', HTTP_ROOM_GONE)],
+  ])("allows one lobby join for definitive %s", async (_label, error) => {
+    expect(isFinalReconnectRejection(error)).toBe(true);
+    expect(isReconnectRoomGone(error)).toBe(true);
+    const first = makeRoom();
+    const { client, handle } = makeClient(first.handle);
+    client.reconnect.mockRejectedValue(error);
+    client.joinById.mockRejectedValue(error);
+    const net = new NetClient(handle);
+    const status = vi.fn(); net.onConnectionStatus = status;
+    const lost = vi.fn(); net.onLeave = lost;
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(status).toHaveBeenLastCalledWith("lost");
+    expect(lost).toHaveBeenCalledTimes(1);
+    await vi.runAllTimersAsync();
+    expect(client.reconnect).toHaveBeenCalledTimes(1);
+    expect(client.joinById).toHaveBeenCalledExactlyOnceWith("room-1", { name: "Pilot" });
+    expect(vi.getTimerCount()).toBe(0);
+    await net.disconnect();
+  });
+
+  it("does not treat data.code 524 as disposed even if its message says so", () => {
+    const error = Object.assign(new MatchMakeError('room "room-1" has been disposed.', HTTP_ROOM_GONE), {
+      data: { code: ErrorCode.MATCHMAKE_EXPIRED },
+    });
+    expect(isFinalReconnectRejection(error)).toBe(false);
+    expect(isReconnectRoomGone(error)).toBe(false);
+  });
+
+  it.each([
+    undefined,
+    new TypeError("Failed to fetch"),
+    new ServerError(ErrorCode.MATCHMAKE_EXPIRED, "failed to reconnect"),
+    new MatchMakeError("room not found", HTTP_ROOM_NOT_FOUND),
+    new MatchMakeError('room "room-1" has been disposed.', HTTP_ROOM_GONE),
+    Object.assign(new MatchMakeError("invalid room", HTTP_ROOM_NOT_FOUND), {
+      data: { code: ErrorCode.MATCHMAKE_INVALID_ROOM_ID },
+    }),
+  ])("does not classify other rejections as ambiguous HTTP 410 (%s)", error => {
+    expect(isAmbiguousReconnectRejection(error)).toBe(false);
+  });
+
+  it("never fresh-joins an HTTP 404 even when data.code identifies an invalid room", async () => {
+    const first = makeRoom();
+    const { client, handle } = makeClient(first.handle);
+    client.reconnect.mockRejectedValue(Object.assign(new MatchMakeError("invalid room", HTTP_ROOM_NOT_FOUND), {
+      data: { code: ErrorCode.MATCHMAKE_INVALID_ROOM_ID },
+    }));
+    const net = new NetClient(handle);
+    const lost = vi.fn(); net.onLeave = lost;
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.runAllTimersAsync();
+    expect(client.reconnect).toHaveBeenCalledTimes(1);
+    expect(client.joinById).not.toHaveBeenCalled();
+    expect(lost).toHaveBeenCalledTimes(1);
+    await net.disconnect();
+  });
+
+  it("resets the one-shot lobby guard after success and uses the fresh token on another drop", async () => {
+    const first = makeRoom();
+    const second = makeRoom("room-1", "pilot-2");
+    const third = makeRoom("room-1", "pilot-3");
+    const { client, handle } = makeClient(first.handle);
+    client.reconnect.mockRejectedValue(new MatchMakeError('room "room-1" has been disposed.', HTTP_ROOM_GONE));
+    client.joinById.mockResolvedValueOnce(second.handle).mockResolvedValueOnce(third.handle);
+    const net = new NetClient(handle);
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(net.getSessionId()).toBe("pilot-2");
+    second.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.reconnect.mock.calls.map(args => args[0])).toEqual([
+      first.room.reconnectionToken, second.room.reconnectionToken,
+    ]);
+    expect(client.joinById).toHaveBeenCalledTimes(2);
+    expect(net.getSessionId()).toBe("pilot-3");
+    expect(vi.getTimerCount()).toBe(0);
+    await net.disconnect();
+  });
+
+  it("cancels a pending fresh lobby join on disconnect and resets recovery for a new connection", async () => {
+    const first = makeRoom();
+    const late = makeRoom("room-1", "late");
+    const { client, handle } = makeClient(first.handle);
+    client.reconnect.mockRejectedValue(new MatchMakeError('room "room-1" has been disposed.', HTTP_ROOM_GONE));
+    let finish!: (room: Room) => void;
+    client.joinById.mockReturnValueOnce(new Promise<Room>(resolve => { finish = resolve; }));
+    const net = new NetClient(handle);
+    const status = vi.fn(); net.onConnectionStatus = status;
+    const lost = vi.fn(); net.onLeave = lost;
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.joinById).toHaveBeenCalledTimes(1);
+    await net.disconnect();
+    finish(late.handle);
+    await vi.runAllTimersAsync();
+    expect(late.room.leave).toHaveBeenCalledWith(true);
+    expect(status).toHaveBeenLastCalledWith("disconnected");
+    expect(lost).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(client.joinById).toHaveBeenCalledTimes(2);
+    expect(status).toHaveBeenLastCalledWith("connected");
+    expect(vi.getTimerCount()).toBe(0);
+    await net.disconnect();
+  });
+
+  it.each(["disposed", "budget exhausted"])("bounds a hung fresh lobby join after %s and closes its late success", async reason => {
+    const first = makeRoom();
+    const late = makeRoom("room-1", "late");
+    const { client, handle } = makeClient(first.handle);
+    const error = new MatchMakeError(reason === "disposed" ? 'room "room-1" has been disposed.' : "expired token", HTTP_ROOM_GONE);
+    client.reconnect.mockRejectedValue(error);
+    let finish!: (room: Room) => void;
+    client.joinById.mockReturnValue(new Promise<Room>(resolve => { finish = resolve; }));
+    const net = new NetClient(handle);
+    const status = vi.fn(); net.onConnectionStatus = status;
+    const lost = vi.fn(); net.onLeave = lost;
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(reason === "disposed" ? 500 : SESSION_RECONNECT_TIMEOUT_MS);
+    expect(client.joinById).toHaveBeenCalledExactlyOnceWith("room-1", { name: "Pilot" });
+    await vi.advanceTimersByTimeAsync(SESSION_RECONNECT_TIMEOUT_MS - 1);
+    expect(status).toHaveBeenLastCalledWith("reconnecting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(status).toHaveBeenLastCalledWith("lost");
+    expect(lost).toHaveBeenCalledTimes(1);
+    finish(late.handle);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.room.leave).toHaveBeenCalledWith(true);
+    expect(late.room.connection.close).toHaveBeenCalledTimes(1);
+    expect(net.getSessionId()).toBeNull();
+    expect(status).toHaveBeenLastCalledWith("lost");
+    expect(vi.getTimerCount()).toBe(0);
+    await net.disconnect();
+  });
+
+  it("closes a late token handshake after the deadline starts a fresh lobby join", async () => {
+    const first = makeRoom();
+    const fresh = makeRoom("room-1", "fresh");
+    const late = makeRoom("room-1", "late");
+    const { client, handle } = makeClient(first.handle);
+    let finish!: (room: Room) => void;
+    client.reconnect
+      .mockRejectedValueOnce(new MatchMakeError("expired token", HTTP_ROOM_GONE))
+      .mockReturnValueOnce(new Promise<Room>(resolve => { finish = resolve; }));
+    client.joinById.mockResolvedValue(fresh.handle);
+    const net = new NetClient(handle);
+    await net.connect({ name: "Pilot" });
+    first.callbacks.leave(4010);
+    await vi.advanceTimersByTimeAsync(SESSION_RECONNECT_TIMEOUT_MS);
+    expect(client.joinById).toHaveBeenCalledTimes(1);
+    expect(net.getSessionId()).toBe("fresh");
+    finish(late.handle);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(late.room.leave).toHaveBeenCalledWith(true);
+    expect(late.room.connection.close).toHaveBeenCalledTimes(1);
+    expect(net.getSessionId()).toBe("fresh");
+    await net.disconnect();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe("isFinalReconnectRejection SDK shapes", () => {
-  it("treats MatchMakeError HTTP 410 and 404 with no data.code as final", () => {
+  it("treats explicit disposal on HTTP 410 and bare HTTP 404 as final", () => {
     const gone = new MatchMakeError("room has been disposed.", HTTP_ROOM_GONE);
     const missing = new MatchMakeError("room not found", HTTP_ROOM_NOT_FOUND);
     expect(gone).not.toHaveProperty("data");

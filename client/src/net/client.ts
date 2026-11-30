@@ -12,6 +12,7 @@ import {
   isFatalRoomError,
   isFinalReconnectRejection,
   isReconnectRoomGone,
+  isAmbiguousReconnectRejection,
   isTransportError,
 } from "./reconnect";
 import { isMatchTeamSize, type MatchTeamSize } from "../../../shared/match";
@@ -74,6 +75,7 @@ export class NetClient {
   private attemptTimeout: ReturnType<typeof setTimeout> | null = null;
   private lastKnownPhase: MultiplayerRoomSnapshot["phase"] | null = null;
   private freshLobbyJoinPending = false;
+  private lastReconnectWasAmbiguousGone = false;
 
   public constructor(
     private readonly client: ColyseusClient | null = SERVER_URL ? new ColyseusClient(SERVER_URL) : null,
@@ -137,6 +139,7 @@ export class NetClient {
       const snapshot = buildSnapshot(room, room.state as ColyseusRoomState);
       this.lastKnownPhase = snapshot.phase;
       this.freshLobbyJoinPending = false;
+      this.lastReconnectWasAmbiguousGone = false;
       if (this.attemptTimeout !== null) clearTimeout(this.attemptTimeout);
       this.attemptTimeout = null;
       this.attempts = 0;
@@ -152,8 +155,9 @@ export class NetClient {
       }
       if (this.reconnectionToken !== null) {
         this.logRecoveryRejection(error);
+        this.lastReconnectWasAmbiguousGone = isAmbiguousReconnectRejection(error);
         if (isFinalReconnectRejection(error)) {
-          if (this.shouldTryFreshLobbyJoin(error)) {
+          if (isReconnectRoomGone(error) && this.shouldTryFreshLobbyJoin()) {
             this.tryFreshLobbyJoin(generation);
             return null;
           }
@@ -226,6 +230,7 @@ export class NetClient {
     this.reconnectionToken = null;
     this.lastKnownPhase = null;
     this.freshLobbyJoinPending = false;
+    this.lastReconnectWasAmbiguousGone = false;
     const room = this.room;
     this.room = null;
     this.setStatus("disconnected");
@@ -254,6 +259,7 @@ export class NetClient {
   private failReconnect(): void {
     this.reconnectionToken = null;
     this.freshLobbyJoinPending = false;
+    this.lastReconnectWasAmbiguousGone = false;
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     if (this.attemptTimeout !== null) clearTimeout(this.attemptTimeout);
@@ -284,11 +290,23 @@ export class NetClient {
     if (!this.options || this.reconnectTimer !== null) return;
     const recoveringSession = this.reconnectionToken !== null;
     if (this.attempts >= (recoveringSession ? MAX_SESSION_RECONNECT_ATTEMPTS : MAX_RECONNECT_ATTEMPTS)) {
+      // Six quick rejections must not abandon an ambiguous 410 before 18s.
+      if (recoveringSession && this.lastReconnectWasAmbiguousGone) return;
       this.failReconnect();
       return;
     }
     if (recoveringSession && this.attemptTimeout === null) {
-      this.attemptTimeout = setTimeout(() => this.failReconnect(), SESSION_RECONNECT_TIMEOUT_MS);
+      this.attemptTimeout = setTimeout(() => {
+        if (this.lastReconnectWasAmbiguousGone && this.shouldTryFreshLobbyJoin()) {
+          this.generation += 1; // Invalidate any token handshake still in flight.
+          const pendingRoom = this.room;
+          this.room = null;
+          if (pendingRoom) void this.leaveRoom(pendingRoom, true);
+          this.tryFreshLobbyJoin(this.generation);
+        } else {
+          this.failReconnect();
+        }
+      }, SESSION_RECONNECT_TIMEOUT_MS);
     }
     const generation = this.generation;
     const delay = recoveringSession ? sessionReconnectDelay(this.attempts) : reconnectDelay(this.attempts);
@@ -306,9 +324,9 @@ export class NetClient {
     this.setStatus("reconnecting");
   }
 
-  private shouldTryFreshLobbyJoin(error: unknown): boolean {
-    // Mid-match joins are rejected by onAuth; only a lobby 410 gets one fresh joinById.
-    return isReconnectRoomGone(error)
+  private shouldTryFreshLobbyJoin(): boolean {
+    // Mid-match joins are rejected by onAuth; only the lobby gets one fresh joinById.
+    return !this.freshLobbyJoinPending
       && this.lastKnownPhase === "LOBBY"
       && this.options?.target?.kind === "roomId";
   }
@@ -316,8 +334,9 @@ export class NetClient {
   private tryFreshLobbyJoin(generation: number): void {
     this.reconnectionToken = null;
     this.freshLobbyJoinPending = true;
+    this.lastReconnectWasAmbiguousGone = false;
     if (this.attemptTimeout !== null) clearTimeout(this.attemptTimeout);
-    this.attemptTimeout = null;
+    this.attemptTimeout = setTimeout(() => this.failReconnect(), SESSION_RECONNECT_TIMEOUT_MS);
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     this.reconnectTimer = null;
     this.setStatus("reconnecting");
