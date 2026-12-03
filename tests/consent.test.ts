@@ -16,6 +16,8 @@ describe("shared cookie consent (client/public/consent.js)", () => {
     const { readFileSync } = await import("node:fs");
     const view = readFileSync(resolve(__dirname, "../client/src/ui/menu/menuView.ts"), "utf8");
     expect(view).toContain("PRIVACY_URL");
+    expect(view).toContain("PRIVACY_ICON_SVG");
+    expect(view).not.toContain('externalLink("PRIVACY", PRIVACY_URL, "")');
     expect(view).toContain("data-dv-consent-open");
     const html = readFileSync(resolve(__dirname, "../client/index.html"), "utf8");
     expect(html.indexOf('src="/analytics.js"')).toBeLessThan(html.indexOf('src="/consent.js"'));

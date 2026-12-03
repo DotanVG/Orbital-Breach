@@ -1,11 +1,11 @@
-/*! dv-consent v1.0.0 | Shared cookie consent for Dotan Veretzky's sites.
+/*! dv-consent v1.0.1 | Shared cookie consent for Dotan Veretzky's sites.
  * Keep this file byte-identical in every repo; per-site settings live in
  * window.dvConsentConfig (set before this script) or data-* on this <script>.
  * Google Consent Mode v2: everything starts "denied" and gtag.js is not
  * requested until the visitor presses Accept. No dependencies. */
 (function () {
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var KEY = 'dv-consent';
   var w = window;
   var d = document;
@@ -115,11 +115,11 @@
   var T = he ? {
     text: 'האתר משתמש ב-Google Analytics (עוגיות ניתוח) רק אם מאשרים. בלי אישור, הוא לא נטען.',
     accept: 'אישור', decline: 'דחייה', privacy: 'מדיניות פרטיות', settings: 'הגדרות עוגיות',
-    label: 'הסכמה לעוגיות', now: { granted: 'כרגע: מאושר.', denied: 'כרגע: נדחה.' },
+    cookies: 'עוגיות', label: 'הסכמה לעוגיות', now: { granted: 'כרגע: מאושר.', denied: 'כרגע: נדחה.' },
   } : {
     text: 'This site uses Google Analytics (analytics cookies) only if you accept. Without it, nothing is loaded.',
     accept: 'Accept', decline: 'Decline', privacy: 'Privacy policy', settings: 'Cookie settings',
-    label: 'Cookie consent', now: { granted: 'Currently: accepted.', denied: 'Currently: declined.' },
+    cookies: 'Cookies', label: 'Cookie consent', now: { granted: 'Currently: accepted.', denied: 'Currently: declined.' },
   };
 
   var CSS = '' +
@@ -130,15 +130,19 @@
     '.dvc-actions{display:flex;gap:8px;flex:0 0 auto}' +
     '.dvc-btn{min-width:84px;min-height:32px;padding:5px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.55);background:rgba(255,255,255,.08);color:#fff;font-family:inherit;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer}' +
     '.dvc-btn:hover{background:rgba(255,255,255,.18)}' +
-    '.dvc-btn:focus-visible,.dvc-bar a:focus-visible,.dvc-links a:focus-visible,.dvc-links button:focus-visible{outline:2px solid #8fb8ff;outline-offset:2px}' +
+    '.dvc-btn:focus-visible,.dvc-bar a:focus-visible,.dvc-links a:focus-visible,.dvc-links button:focus-visible,.dvc-pill:focus-visible{outline:2px solid #8fb8ff;outline-offset:2px}' +
     '.dvc-links{left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));padding:3px 8px;font-size:11px;opacity:.8;display:flex;gap:8px}' +
     '.dvc-links:hover,.dvc-links:focus-within{opacity:1}' +
-    // Short landscape phones: game buttons live at the bottom, so the bar moves to the top edge.
-    '@media (max-height:500px){.dvc-bar{top:max(6px,env(safe-area-inset-top));bottom:auto;font-size:12px;max-width:min(460px,62vw);padding:6px 8px}.dvc-bar p{flex-basis:200px}.dvc-btn{min-height:28px;min-width:70px;padding:3px 10px;font-size:12px}}' +
+    // Short / landscape-phone viewports: compact box in the bottom-left, never at the top.
+    '@media (max-height:600px),(orientation:landscape) and (max-height:500px){.dvc-bar{left:max(8px,env(safe-area-inset-left));right:auto;top:auto;bottom:max(8px,env(safe-area-inset-bottom));transform:none;width:max-content;max-width:min(300px,calc(100vw - 16px));font-size:12px;padding:6px 8px;flex-direction:column;align-items:stretch;gap:6px;animation-name:dvc-in-compact}.dvc-bar p{flex:0 1 auto;flex-basis:auto}.dvc-actions{align-self:stretch}.dvc-btn{min-height:32px;min-width:0;flex:1 1 0;padding:4px 8px;font-size:12px}}' +
+    '.dvc-pill{position:fixed;z-index:2147483000;box-sizing:border-box;left:max(8px,env(safe-area-inset-left));bottom:max(8px,env(safe-area-inset-bottom));height:28px;min-height:28px;padding:0 10px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(14,16,28,.94);color:#f3f4f8;font:11px/28px system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;letter-spacing:normal;text-transform:none;cursor:pointer;box-shadow:0 6px 24px rgba(0,0,0,.35)}' +
+    '.dvc-pill:hover{background:rgba(20,22,36,.98)}' +
     '@keyframes dvc-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}' +
+    '@keyframes dvc-in-compact{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
     '@media (prefers-reduced-motion:reduce){.dvc-bar{animation:none}}';
 
   var bar = null;
+  var pill = null;
   var links = null;
   var linksWanted = false;
   var lastFocus = null;
@@ -179,12 +183,51 @@
     return a;
   }
 
+  function hidePill() {
+    if (!pill) return;
+    restoreFocus(pill);
+    pill.remove();
+    pill = null;
+  }
+  function showPill() {
+    if (pill || !d.body) return;
+    ensureStyle();
+    pill = el('button', 'dvc-pill', T.cookies);
+    pill.type = 'button';
+    pill.setAttribute('data-dvc', 'pill');
+    pill.setAttribute('aria-label', T.settings);
+    pill.setAttribute('lang', he ? 'he' : 'en');
+    pill.dir = he ? 'rtl' : 'ltr';
+    pill.addEventListener('click', function () { hidePill(); open(); });
+    isolate(pill);
+    d.body.appendChild(pill);
+  }
   function closeBar() {
     if (!bar) return;
     restoreFocus(bar);
     bar.remove();
     bar = null;
+    hidePill();
     renderLinks();
+  }
+  function collapseBar() {
+    if (!bar) return;
+    restoreFocus(bar);
+    bar.remove();
+    bar = null;
+    if (links) { restoreFocus(links); links.remove(); links = null; }
+    showPill();
+  }
+  function isFocusNavKey(e) {
+    var k = e.key;
+    return k === 'Tab' || k === 'Shift' || k === 'Control' || k === 'Alt' || k === 'Meta';
+  }
+  function onOutside(e) {
+    if (!bar) return;
+    var t = e.target;
+    if (t && bar.contains(t)) return;
+    if (e.type === 'keydown' && isFocusNavKey(e)) return;
+    collapseBar();
   }
   function choose(next) {
     write(next);
@@ -194,6 +237,7 @@
   function open() {
     if (!d.body) { d.addEventListener('DOMContentLoaded', open, { once: true }); return; }
     ensureStyle();
+    hidePill();
     if (bar) return;
     bar = el('div', 'dvc-bar');
     bar.setAttribute('role', 'region');
@@ -221,7 +265,7 @@
   }
 
   function renderLinks() {
-    var show = linksWanted && !bar && !!d.body;
+    var show = linksWanted && !bar && !pill && !!d.body;
     if (!show) { if (links) { restoreFocus(links); links.remove(); links = null; } return; }
     if (links) return;
     ensureStyle();
@@ -244,6 +288,8 @@
     e.preventDefault();
     open();
   });
+  d.addEventListener('pointerdown', onOutside);
+  d.addEventListener('keydown', onOutside);
 
   w.dvConsent = {
     version: VERSION,
