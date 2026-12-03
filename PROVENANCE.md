@@ -25,6 +25,7 @@
 | --- | --- | --- |
 | `vercel.json` | BeatEmPie-Phaser and Count-Dawn: `vercel.json` | Related security-header patterns. Orbital has enforced/report-only CSP, multiplayer/jam origins, model/audio caches and client-specific build settings. Do not overwrite the file. |
 | `client/public/analytics.js` | Both Phaser siblings: `public/analytics.js` | Same GA bootstrap pattern, different production hostname and measurement ID. |
+| `client/public/consent.js` | Byte-identical copy in all five GA sites (games, Dotkemon `web/consent.js`, personal site `public/consent.js`) | Shared cookie consent v1.0.0; never edit one copy alone. `analytics.js` now only holds per-site settings. |
 | No ESLint config | Both Phaser siblings: `eslint.config.js` | No local equivalent or lint command; the drift tool reports an explicit skip. |
 
 GA bootstrap introduction here: `9fd17710b822d11e5155c9ff3db4c6ec03da0353`

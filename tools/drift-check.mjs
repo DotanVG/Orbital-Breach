@@ -8,9 +8,9 @@ import console from 'node:console';
 import process from 'node:process';
 
 const profiles = {
-  'BeatEmPie-Phaser': { package: 'beatempie-phaser', csp: 'vercel.json', eslint: 'eslint.config.js', analytics: 'public/analytics.js' },
-  'Count-Dawn': { package: 'count-dawn', csp: 'vercel.json', eslint: 'eslint.config.js', analytics: 'public/analytics.js' },
-  'Orbital-Breach': { package: 'orbital-breach-root', csp: 'vercel.json', eslint: null, analytics: 'client/public/analytics.js' },
+  'BeatEmPie-Phaser': { package: 'beatempie-phaser', csp: 'vercel.json', eslint: 'eslint.config.js', analytics: 'public/analytics.js', consent: 'public/consent.js' },
+  'Count-Dawn': { package: 'count-dawn', csp: 'vercel.json', eslint: 'eslint.config.js', analytics: 'public/analytics.js', consent: 'public/consent.js' },
+  'Orbital-Breach': { package: 'orbital-breach-root', csp: 'vercel.json', eslint: null, analytics: 'client/public/analytics.js', consent: 'client/public/consent.js' },
 };
 const args = process.argv.slice(2);
 const strict = args.includes('--strict');
@@ -53,7 +53,7 @@ async function main() {
   if (siblingRepo === localRepo) throw new Error('Choose a different sibling repository');
   console.log(`${localRepo} vs ${siblingRepo}; LF-normalized text, advisory${strict ? ' (strict exit enabled)' : ''}`);
 
-  for (const key of ['csp', 'eslint', 'analytics']) {
+  for (const key of ['csp', 'eslint', 'analytics', 'consent']) {
     const localPath = profiles[localRepo][key];
     const siblingPath = profiles[siblingRepo][key];
     if (!localPath || !siblingPath) {

@@ -1,6 +1,6 @@
 import { isTouchDevice } from "../../platform";
 import type { MatchTeamSize } from "../../../../shared/match";
-import { GITHUB_REPO_URL, ITCH_IO_URL } from "../creditsContent";
+import { GITHUB_REPO_URL, ITCH_IO_URL, PRIVACY_URL } from "../creditsContent";
 import { GITHUB_ICON_SVG, ITCH_ICON_SVG } from "../linkIcons";
 import { injectDesignTokens } from "../designTokens";
 import { escapeHtml } from "../escapeHtml";
@@ -769,9 +769,11 @@ export function createMenuView(savedName: string, matchSize: MatchTeamSize): Men
           ${btn("btn-open-settings", "utility", "Settings", SESSION_MENU_GEAR_ICON)}
           ${btn("btn-open-credits", "utility", "Credits")}
         </div>
-        <div class="ob-link-row" aria-label="External project links">
+        <div class="ob-link-row" aria-label="Project links, privacy and cookie settings">
           ${externalLink("GITHUB REPO", GITHUB_REPO_URL, GITHUB_ICON_SVG)}
           ${externalLink("DOTANV.ITCH.IO", ITCH_IO_URL, ITCH_ICON_SVG)}
+          ${externalLink("PRIVACY", PRIVACY_URL, "")}
+          <a class="ob-link-chip" href="#cookie-settings" data-dv-consent-open><span>COOKIES</span></a>
         </div>
       </div>
 
