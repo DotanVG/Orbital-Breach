@@ -1,17 +1,7 @@
-(() => {
-  if (location.hostname !== 'orbital-breach.vercel.app') return;
-
-  const measurementId = 'G-GV5DS54H14';
-  window.dataLayer = window.dataLayer || [];
-  function gtag() { window.dataLayer.push(arguments); }
-  gtag('js', new Date());
-  gtag('config', measurementId, {
-    allow_google_signals: false,
-    allow_ad_personalization_signals: false,
-  });
-
-  const script = document.createElement('script');
-  script.async = true;
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${measurementId}`;
-  document.head.appendChild(script);
-})();
+// Per-site settings for the shared cookie consent snippet (consent.js).
+// GA4 loads only after the visitor presses Accept, and only on production.
+window.dvConsentConfig = {
+  gaId: 'G-GV5DS54H14',
+  hosts: ['orbital-breach.vercel.app'],
+  privacyUrl: 'https://dotanv.vercel.app/privacy',
+};
