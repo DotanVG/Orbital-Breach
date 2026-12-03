@@ -42,8 +42,9 @@ async function main(): Promise<void> {
     ...(publicAddress ? { publicAddress } : {}),
     express: (app) => {
       app.disable("x-powered-by");
-      // Same hop count as the /matchmake limiter, so /health, /wake, and /rooms
-      // key off the client address rather than Render's proxy.
+      // One hop is Render's proxy. Unset TRUST_PROXY_HOPS resolves to 1 in
+      // production and 0 in development; an explicit count overrides both.
+      // The /matchmake gate uses the same count.
       app.set("trust proxy", trustProxyHops);
 
       app.use(
@@ -103,8 +104,9 @@ async function main(): Promise<void> {
   await gameServer.listen(PORT);
 
   // Colyseus serves /matchmake on the HTTP server before the Express app, so the
-  // limiter has to wrap that listener. TRUST_PROXY_HOPS selects the client
-  // address (default: 1 hop in production, the socket peer in development).
+  // limiter has to wrap that listener. It emits draft-8 RateLimit headers.
+  // TRUST_PROXY_HOPS selects the client address (default: 1 hop in production,
+  // the socket peer in development).
   if (transport.server) {
     installMatchmakeRateLimit(transport.server, {
       trustProxyHops,

@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
+import express from "express";
+import rateLimit from "express-rate-limit";
 import { buildCorsHeaders } from "./cors";
 import { createSlidingWindowLimiter } from "./slidingWindow";
 
@@ -73,32 +75,46 @@ export function installMatchmakeRateLimit(
     isAllowedOrigin: (origin: string | null | undefined) => boolean;
     max?: number;
     windowMs?: number;
-    now?: () => number;
   },
 ): void {
-  const limiter = createMatchmakeLimiter(
-    options.max ?? MATCHMAKE_RATE_LIMIT_MAX,
-    options.windowMs ?? MATCHMAKE_RATE_LIMIT_WINDOW_MS,
-  );
-  const now = options.now ?? Date.now;
-  const listeners = server.listeners("request") as Array<(req: IncomingMessage, res: ServerResponse) => void>;
-  server.removeAllListeners("request");
-  server.on("request", (req, res) => {
-    const pathname = (req.url ?? "/").split("?")[0];
-    if (isMatchmakePath(pathname) && !limiter.allow(requestClientIp(req, options.trustProxyHops), now())) {
+  // Colyseus prepends its own /matchmake listener and removes the Express app
+  // from the HTTP server, so an Express route middleware never sees those
+  // requests. This gate runs first and only counts matchmake paths.
+  const gate = express();
+  gate.disable("x-powered-by");
+  gate.set("trust proxy", options.trustProxyHops);
+
+  const limiter = rateLimit({
+    windowMs: options.windowMs ?? MATCHMAKE_RATE_LIMIT_WINDOW_MS,
+    limit: options.max ?? MATCHMAKE_RATE_LIMIT_MAX,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    skip: (req) => !isMatchmakePath(req.path),
+    handler: (req, res) => {
       const originHeader = req.headers.origin;
       const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
-      res.writeHead(429, {
-        "Content-Type": "application/json; charset=utf-8",
-        ...buildCorsHeaders(origin, options.isAllowedOrigin),
-      });
+      res.status(429);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      for (const [key, value] of Object.entries(buildCorsHeaders(origin, options.isAllowedOrigin))) {
+        res.setHeader(key, value);
+      }
       res.end(JSON.stringify({ ok: false, error: "rate_limited" }));
-      return;
-    }
-    if (isMatchmakePath(pathname)) remapCloudflareReservedStatus(res);
-    for (const listener of listeners) {
-      listener.call(server, req, res);
-    }
+    },
+  });
+  gate.use(limiter);
+
+  const listeners = server.listeners("request") as Array<(req: IncomingMessage, res: ServerResponse) => void>;
+  server.removeAllListeners("request");
+  // Express runs as `fn(req, res, next)` here. Its published call signature omits `next`.
+  const handle = gate as unknown as (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+  server.on("request", (req, res) => {
+    const pathname = (req.url ?? "/").split("?")[0];
+    handle(req, res, () => {
+      if (isMatchmakePath(pathname)) remapCloudflareReservedStatus(res);
+      for (const listener of listeners) {
+        listener.call(server, req, res);
+      }
+    });
   });
 }
 
