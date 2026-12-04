@@ -1,10 +1,10 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
+import { isIP } from "node:net";
 import express from "express";
-import rateLimit from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { buildCorsHeaders } from "./cors";
-import { createSlidingWindowLimiter } from "./slidingWindow";
 
 /** Join/create bursts from one address. A player uses a handful; this stops floods. */
 export const MATCHMAKE_RATE_LIMIT_MAX = 240;
@@ -32,40 +32,28 @@ export function resolveTrustProxyHops(value: string | undefined, isProd: boolean
 }
 
 /**
- * Closest address first: the TCP peer, then X-Forwarded-For from the right.
- * `trustProxyHops` is how many of those proxies to skip.
+ * Cloudflare's single visitor address. A list, a duplicate header, or any
+ * non-IP is not that value — the caller falls back to `req.ip`.
  */
-export function requestClientIp(req: IncomingMessage, trustProxyHops: number): string {
-  const socketAddr = req.socket?.remoteAddress ?? "unknown";
-  if (trustProxyHops <= 0) return socketAddr;
-
-  const forwarded = req.headers["x-forwarded-for"];
-  const raw = Array.isArray(forwarded) ? forwarded.join(",") : forwarded;
-  const headerHops = raw ? raw.split(",").map((part) => part.trim()).filter(Boolean) : [];
-  if (headerHops.length === 0) return socketAddr;
-
-  const chain = [socketAddr, ...headerHops.reverse()];
-  const index = Math.min(trustProxyHops, chain.length - 1);
-  return chain[index] ?? socketAddr;
+export function cloudflareConnectingIp(header: string | string[] | undefined): string | undefined {
+  if (typeof header !== "string") return undefined;
+  const value = header.trim();
+  return isIP(value) ? value : undefined;
 }
 
-export interface MatchmakeLimiter {
-  allow(ip: string, now: number): boolean;
-  readonly size: number;
-}
-
-/** Per-IP window. Each check drops buckets whose hits have all expired. */
-export function createMatchmakeLimiter(limit: number, windowMs: number): MatchmakeLimiter {
-  const buckets = createSlidingWindowLimiter(limit, windowMs);
-  return {
-    allow(ip, now) {
-      buckets.prune(now);
-      return buckets.allow(ip, now);
-    },
-    get size() {
-      return buckets.size;
-    },
-  };
+/**
+ * Rate-limit key. Behind a trusted proxy, Render's public edge is Cloudflare,
+ * which sets `CF-Connecting-IP` to the visitor. `X-Forwarded-For` is not used
+ * here: hop 1 is the rotating edge address, and earlier entries can be client
+ * supplied. With zero trusted hops the header is ignored, because the client
+ * can set it on a direct socket. Otherwise the key is Express `req.ip`.
+ */
+export function rateLimitClientKey(
+  req: { ip?: string; headers: IncomingHttpHeaders; socket?: { remoteAddress?: string | null } },
+  trustProxyHops: number,
+): string {
+  const fromEdge = trustProxyHops > 0 ? cloudflareConnectingIp(req.headers["cf-connecting-ip"]) : undefined;
+  return ipKeyGenerator(fromEdge ?? req.ip ?? req.socket?.remoteAddress ?? "unknown");
 }
 
 export function installMatchmakeRateLimit(
@@ -89,6 +77,7 @@ export function installMatchmakeRateLimit(
     limit: options.max ?? MATCHMAKE_RATE_LIMIT_MAX,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    keyGenerator: (req) => rateLimitClientKey(req, options.trustProxyHops),
     skip: (req) => !isMatchmakePath(req.path),
     handler: (req, res) => {
       const originHeader = req.headers.origin;
