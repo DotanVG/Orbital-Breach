@@ -7,6 +7,7 @@ import { buildScoreboardHtml } from './hud/scoreboard';
 import type { TutorialPrompt } from './hud/tutorial';
 import * as THREE from 'three';
 import { formatDistance, placeDestination } from './hud/destination';
+import { placeHudHint, type HudRect } from './hud/hintPlacement';
 
 const IS_MOBILE = isTouchDevice();
 
@@ -122,6 +123,7 @@ export class HUD {
   }
 
   public setHelpVisible(visible: boolean): void {
+    this.view.root.classList.toggle('ob-hud-root--help', visible);
     this.view.help.classList.toggle('ob-help-visible', visible);
     this.view.help.setAttribute('aria-hidden', String(!visible));
     this.view.helpToggle.setAttribute('aria-expanded', String(visible));
@@ -162,6 +164,7 @@ export class HUD {
   ): void {
     el.style.display = target ? 'block' : 'none';
     if (!target) return;
+    el.style.translate = '';
     this.markerPoint.copy(target).applyMatrix4(camera.matrixWorldInverse);
     const placement = placeDestination(this.markerPoint, innerWidth, innerHeight, camera.fov);
     el.style.left = `${placement.x}px`;
@@ -218,6 +221,44 @@ export class HUD {
     this.view.help.classList.toggle("ob-help-visible", state.helpVisible);
     this.view.intro.style.display = state.introVisible && !state.helpVisible
       && (state.phase === 'COUNTDOWN' || state.phase === 'PLAYING') ? 'block' : 'none';
+    this.layoutHints();
+  }
+
+  private layoutHints(): void {
+    const visibleRect = (el: HTMLElement): DOMRect | null => {
+      let rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (!rect.width || !rect.height || style.visibility === 'hidden' || style.opacity === '0') return null;
+      const label = el.matches('.ob-marker') ? el.querySelector('.ob-marker__label')?.getBoundingClientRect() : null;
+      if (label) {
+        const left = Math.min(rect.left, label.left), top = Math.min(rect.top, label.top);
+        rect = new DOMRect(left, top, Math.max(rect.right, label.right) - left, Math.max(rect.bottom, label.bottom) - top);
+      }
+      return rect;
+    };
+    const obstacles: HudRect[] = [];
+    for (const el of document.querySelectorAll<HTMLElement>(
+      '#hud-score-wrap, #hud-help-toggle, .ob-session-launcher, .mob-btn, .mob-joystick-zone, .mob-power-track',
+    )) {
+      const rect = visibleRect(el);
+      if (rect) obstacles.push(rect);
+    }
+    // Priority: actionable launch guidance, objectives, intro, then world labels.
+    // Only secondary hints may disappear when a viewport has no readable free space.
+    for (const el of [this.view.grab, this.view.tutorial, this.view.intro, this.view.powerWrap,
+      this.view.damage, this.view.countdown, this.view.destination, this.view.cue]) {
+      el.style.translate = '';
+      el.style.visibility = '';
+      const rect = visibleRect(el);
+      if (!rect) continue;
+      const placed = placeHudHint(rect, { left: 8, top: 8, width: innerWidth - 16, height: innerHeight - 16 }, obstacles);
+      if (placed) {
+        el.style.translate = `${placed.left - rect.left}px ${placed.top - rect.top}px`;
+        obstacles.push({ ...placed, width: rect.width, height: rect.height });
+      } else {
+        el.style.visibility = 'hidden';
+      }
+    }
   }
 
   private renderScore(

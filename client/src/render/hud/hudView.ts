@@ -41,7 +41,7 @@ const HUD_MARKUP = `
     <strong>FIRST FLIGHT</strong><span>Grab → Launch → Freeze / Breach</span>
     <button id="hud-intro-close" type="button" aria-label="Dismiss flight intro">×</button>
   </div>
-  <button id="hud-help-toggle" class="ob-help-toggle" type="button" aria-controls="hud-help" aria-expanded="false" aria-keyshortcuts="H">? Instructions <kbd>H</kbd></button>
+  <button id="hud-help-toggle" class="ob-help-toggle" type="button" aria-label="Instructions" title="Instructions (H)" aria-controls="hud-help" aria-expanded="false" aria-keyshortcuts="H">?</button>
 
   <div id="hud-tutorial" class="ob-tutorial" role="status" data-testid="hud-tutorial">
     <div id="hud-tutorial-step" class="ob-tutorial__eyebrow">FIRST FLIGHT 1/4</div>
@@ -732,6 +732,7 @@ const HUD_CSS = `
     background: rgba(0, 0, 0, 0.6);
     z-index: 80;
     pointer-events: auto;
+    padding: 118px 12px 12px;
   }
   .ob-help-overlay.ob-help-visible {
     display: flex;
@@ -741,7 +742,7 @@ const HUD_CSS = `
     border: 1px solid rgba(210, 220, 240, 0.16);
     padding: 24px 28px;
     width: min(480px, 92vw);
-    max-height: 88dvh;
+    max-height: 100%;
     overflow: auto;
     touch-action: pan-y;
     overscroll-behavior: contain;
@@ -754,6 +755,10 @@ const HUD_CSS = `
     margin-bottom: 18px;
     padding-bottom: 12px;
     border-bottom: 1px solid rgba(210, 220, 240, 0.08);
+    position: sticky;
+    top: -1px;
+    z-index: 1;
+    background: #070a12;
   }
   .ob-help-title {
     font-family: "Cormorant Garamond", serif;
@@ -829,9 +834,23 @@ const HUD_CSS = `
     position: absolute;
     left: max(18px, env(safe-area-inset-left));
     top: max(18px, env(safe-area-inset-top));
-    font: 12px "JetBrains Mono", monospace;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    border-color: var(--hud-team);
+    color: var(--hud-team);
+    background: linear-gradient(135deg, var(--hud-team-soft), rgba(7, 10, 18, 0.94));
+    box-shadow: 0 0 14px var(--hud-team-soft);
+    font: 500 22px "JetBrains Mono", monospace;
   }
-  .ob-help-toggle kbd { margin-left: 8px; color: #ffdf7f; }
+  .ob-help-toggle:hover { box-shadow: 0 0 18px var(--hud-team-glow); }
+  .ob-hud-root--help .ob-tutorial,
+  .ob-hud-root--help .ob-prompt,
+  .ob-hud-root--help .ob-power-wrap,
+  .ob-hud-root--help .ob-marker { visibility: hidden !important; }
   .ob-intro {
     display: none;
     position: absolute;
@@ -883,8 +902,7 @@ const HUD_CSS = `
   .ob-hud-root[data-cue="fire"] .ob-crosshair { width: 16px !important; height: 16px !important; background: transparent !important; border: 1px solid #ffdf7f; border-radius: 50%; }
   @keyframes ob-cue-breathe { 0%, 100% { outline-color: rgba(255,223,127,.35); } 50% { outline-color: #ffdf7f; } }
   @media (max-width: 640px) {
-    .ob-help-toggle { font-size: 11px; left: 10px; top: 10px; max-width: 110px; }
-    .ob-help-toggle kbd { display: none; }
+    .ob-help-toggle { left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
     .ob-intro { top: 210px; bottom: auto; font-size: 12px; }
     .ob-help-panel { padding: 16px; }
     .ob-tutorial { width: 180px; top: 90px; }
@@ -892,6 +910,25 @@ const HUD_CSS = `
   @media (max-height: 500px) {
     .ob-tutorial { top: 70px; padding: 8px 12px; }
     .ob-intro { top: auto; bottom: 12px; }
+  }
+  /* Reserve the lower touch-control area even before a particular button appears. */
+  .ob-hud-root--touch .ob-prompt {
+    bottom: calc(228px + env(safe-area-inset-bottom, 0px));
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 9px 12px;
+    border-radius: 8px;
+  }
+  .ob-hud-root--touch .ob-intro {
+    top: 222px;
+    bottom: auto;
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .ob-hud-root--touch .ob-tutorial { top: 76px; left: 12px; width: 156px; padding: 8px; }
+    .ob-hud-root--touch .ob-tutorial__title { font-size: 17px; }
+    .ob-hud-root--touch .ob-flight-progress { gap: 8px; margin-top: 6px; }
+    .ob-hud-root--touch .ob-intro { display: none !important; }
+    .ob-hud-root--touch .ob-prompt { max-width: calc(100vw - 360px); }
   }
   @media (prefers-reduced-motion: reduce) {
     .ob-cue-pulse .ob-marker__reticle,

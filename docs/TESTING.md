@@ -22,6 +22,10 @@ node_modules/.bin/playwright install chromium  # first run; add --with-deps on L
 npm run build --prefix client
 npm run test:page-load
 
+# Live HUD/results no-overlap matrix (six desktop/phone viewports; headless Chromium)
+npm run test:no-overlap
+npm run test:no-overlap -- --out <qa-folder>  # also save desktop/portrait PNGs and reports
+
 # TypeScript typecheck (run before any commit)
 cd client && node_modules/.bin/tsc --noEmit
 cd server && node_modules/.bin/tsc --noEmit
