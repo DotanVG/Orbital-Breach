@@ -104,6 +104,50 @@ async function sampleDance(page) {
   });
 }
 
+async function waitForRenderedFrames(page) {
+  const frame = await page.evaluate(() => window.__qaApp.sceneMgr.getRenderer().info.render.frame);
+  // Count real renders, not just rAF callbacks that might run before the app loop.
+  await page.waitForFunction(frame => window.__qaApp.sceneMgr.getRenderer().info.render.frame >= frame + 2,
+    frame, { polling: 'raf', timeout: 10000 });
+}
+
+async function waitForHeldPose(page) {
+  const state = await page.evaluateHandle(() => ({ frame: -1, hand: null, stable: 0 }));
+  try {
+    await page.waitForFunction(state => {
+      const app = window.__qaApp;
+      const stage = app.victoryPresentation;
+      const frame = app.sceneMgr.getRenderer().info.render.frame;
+      if (!stage.framed || frame === state.frame) return false;
+      state.frame = frame;
+      const hand = stage.avatar.getMesh().getObjectByName('PalmL');
+      if (!hand) return false;
+      const position = hand.getWorldPosition(hand.position.clone()).toArray();
+      state.stable = state.hand && position.every((value, i) => value === state.hand[i]) ? state.stable + 1 : 0;
+      state.hand = position;
+      // Three rendered samples, with two exactly equal successive positions. No tolerance.
+      return state.stable >= 2;
+    }, state, { polling: 'raf', timeout: 10000 });
+  } finally {
+    await state.dispose();
+  }
+}
+
+async function waitForDebrief(page, visible) {
+  // The visible class changes immediately; computed visibility/opacity reach these
+  // endpoints only once the real CSS transition finishes (also works with reduced motion).
+  await page.waitForFunction(visible => {
+    const root = document.querySelector('.ob-debrief-root');
+    if (!root || root.classList.contains('ob-debrief-visible') !== visible) return false;
+    const style = getComputedStyle(root);
+    return style.opacity === (visible ? '1' : '0')
+      && style.visibility === (visible ? 'visible' : 'hidden')
+      // Celebration keeps the root non-interactive; its visible panel receives input.
+      && (visible ? getComputedStyle(root.querySelector('.ob-debrief-wrap')).pointerEvents === 'auto'
+        : style.pointerEvents === 'none');
+  }, visible, { polling: 'raf', timeout: 10000 });
+}
+
 async function checkDancerArea(page) {
   return page.evaluate(() => {
     const stage = window.__qaApp.victoryPresentation;
@@ -165,7 +209,7 @@ try {
       await page.goto(`${base}/?embed=1`);
       await page.waitForFunction(() => window.__qaApp);
       await startSolo(page);
-      await page.waitForTimeout(250);
+      await waitForRenderedFrames(page);
       await checkLayout(page, 'help icon + timer + intro', row);
       await capture(page, row, 'help-timer');
       // Use the actual launcher action and modal, including its scrollable close button.
@@ -182,7 +226,7 @@ try {
           app.tutorial.completed = phase === 'BREACH' ? [false, false, false, false]
             : phase === 'FLOATING' ? [true, true, false, false] : [true, false, false, false];
         }, phase);
-        await page.waitForTimeout(100);
+        await waitForRenderedFrames(page);
         await checkLayout(page, `tutorial ${phase}`, row);
         if (phase === 'GRABBING') {
           assert(await page.locator('#hud-grab').isVisible(), 'Real launch guidance must remain visible');
@@ -199,8 +243,13 @@ try {
           app.onMatchEnd(0, { team0: 5, team1: 3 });
         }, phase);
         await page.waitForFunction(() => window.__qaApp.victoryPresentation?.avatar.getMesh().getObjectByName('UpperArmR'));
+        await waitForRenderedFrames(page);
+        if (['GRABBING', 'AIMING'].includes(phase)) await waitForHeldPose(page);
         const before = await sampleDance(page);
-        await page.waitForTimeout(200);
+        await page.waitForFunction(arm => {
+          const bone = window.__qaApp.victoryPresentation.avatar.getMesh().getObjectByName('UpperArmR');
+          return bone.quaternion.toArray().some((value, i) => value !== arm[i]);
+        }, before.arm, { polling: 'raf', timeout: 10000 });
         const after = await sampleDance(page);
         assert.equal(after.phase, phase, 'Victory must preserve the source phase');
         assert.equal(after.sourcePhase, phase, 'Presentation must not mutate gameplay phase');
@@ -213,7 +262,7 @@ try {
         await capture(page, row, `dance-${state}`);
         // Drive the real delayed solo results path, not a parallel test-only results screen.
         await page.locator('.ob-debrief-visible').waitFor({ timeout: 10000 });
-        await page.waitForTimeout(350);
+        await waitForDebrief(page, true);
         await checkLayout(page, `results ${state}`, row);
         const area = await checkDancerArea(page);
         row.checks.push({ label: `dancer ${state}`, ...area, before, after });
@@ -222,7 +271,7 @@ try {
         // Sample a complete camera orbit, including the widest side-on and held silhouettes.
         for (const elapsed of [0, 3, 6, 9, 12, 15, 18]) {
           await page.evaluate(elapsed => { window.__qaApp.victoryPresentation.elapsed = elapsed; }, elapsed);
-          await page.waitForTimeout(60);
+          await waitForRenderedFrames(page);
           const orbitArea = await checkDancerArea(page);
           assert(orbitArea.inside && (!orbitArea.portrait || orbitArea.separated), `${state} / ${elapsed}s: dancer leaves its area: ${JSON.stringify(orbitArea)}`);
         }
@@ -239,6 +288,7 @@ try {
       // Results actions must really exit/restart and dispose the presentation, not just look clickable.
       await page.locator('#debrief-play-again').click();
       await page.waitForFunction(() => !window.__qaApp.victoryPresentation && !window.__qaApp.debrief.isVisible());
+      await waitForDebrief(page, false);
       await checkLayout(page, 'play again cleanup', row);
       assert.deepEqual(row.errors, [], 'No browser errors');
       row.pass = true;
