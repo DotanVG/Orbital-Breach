@@ -32,6 +32,19 @@ describe("applyVictoryDancePose", () => {
 
     expect(rig.bones.UpperArmL!.quaternion.equals(firstBasePose)).toBe(false);
   });
+
+  it("keeps the held left hand and torso fixed while the free arm and legs dance", () => {
+    const anchors = ["Hips", "Torso", "Abdomen", "Neck", "ShoulderL", "UpperArmL", "LowerArmL", "PalmL"] as const;
+    const rig = createRig([...anchors, "UpperArmR", "UpperLegR"]);
+    for (const name of anchors) rig.bones[name]!.quaternion.setFromEuler(new THREE.Euler(0.2, 0.3, -0.1));
+    const before = cloneBoneQuaternions(rig);
+    applyVictoryDancePose([rig], 0.5, true);
+    for (const name of anchors) expect(rig.bones[name]!.quaternion.equals(before[name])).toBe(true);
+    const arm = rig.bones.UpperArmR!.quaternion.clone();
+    applyVictoryDancePose([rig], 1, true);
+    expect(rig.bones.UpperArmR!.quaternion.equals(arm)).toBe(false);
+    expect(rig.bones.UpperLegR!.quaternion.equals(before.UpperLegR)).toBe(false);
+  });
 });
 
 expect.extend({

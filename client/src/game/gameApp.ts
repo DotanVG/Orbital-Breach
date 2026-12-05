@@ -54,7 +54,7 @@ import { MultiplayerLobby } from "../ui/multiplayerLobby";
 import type { PlaySelection } from "../ui/menu";
 import { DebriefScreen, type DebriefData, type DebriefPlayer } from "../ui/debrief";
 import { VictoryPresentation } from "../ui/victoryPresentation";
-import { shouldTickCombat } from "./victoryPresentationState";
+import { selectVictoryPhase, shouldTickCombat } from "./victoryPresentationState";
 import { showConfirmDialog } from "../ui/confirmDialog";
 import { getScoreboardCursorTransition } from "./scoreboardCursor";
 import { MatchStatsTracker, type ObservedMatchPlayer } from "./matchStatsTracker";
@@ -1379,7 +1379,13 @@ export class App {
     // Ensure main menu cannot sit on top of the victory celebration stage.
     this.menu.hide();
     this.victoryPresentation?.dispose();
-    this.victoryPresentation = new VictoryPresentation(team);
+    const actors = this.appMode === "online"
+      ? (this.latestOnlineSnapshot?.actors ?? []).map(actor => ({
+        ...actor, isSelf: actor.id === this.latestOnlineSnapshot?.sessionId,
+      }))
+      : this.match.getMatchStatsActors(this.player);
+    // Snapshot presentation only: never detach a held player or change authoritative phases.
+    this.victoryPresentation = new VictoryPresentation(team, selectVictoryPhase(team, actors));
     this.sound.stopCountdown();
     this.projectiles.clear();
     this.sessionMenu.close();
