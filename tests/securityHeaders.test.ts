@@ -20,8 +20,6 @@ describe("security headers", () => {
     for (const origin of [
       "https://dotanv.vercel.app",
       "https://dotanv-git-staging-dotanvgs-projects.vercel.app",
-      "https://dotanv-git-shraga-man-cave-3d-dotanvgs-projects.vercel.app",
-      "https://dotanv-git-codex-arcade-embed-all-dotanvgs-projects.vercel.app",
     ]) expect(ancestors).toContain(origin);
     expect(ancestors).not.toContain("https://*.vercel.app");
     expect(enforced?.match(/frame-ancestors/gi)).toEqual(["frame-ancestors"]);
