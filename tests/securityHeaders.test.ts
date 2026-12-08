@@ -12,10 +12,16 @@ describe("security headers", () => {
     expect(value("Referrer-Policy")).toBe("strict-origin-when-cross-origin");
   });
 
-  it("enforces framing for this origin and the itch embedders", () => {
+  it("enforces framing for the portfolio and the existing embedders", () => {
     const enforced = value("Content-Security-Policy");
     const frameAncestors = "frame-ancestors 'self' https://itch.io https://*.itch.io https://*.itch.zone https://*.hwcdn.net itch-cave:";
     expect(enforced).toContain(frameAncestors);
+    const ancestors = enforced?.match(/frame-ancestors ([^;]+)/)?.[1].split(" ");
+    for (const origin of [
+      "https://dotanv.vercel.app",
+      "https://dotanv-git-staging-dotanvgs-projects.vercel.app",
+    ]) expect(ancestors).toContain(origin);
+    expect(ancestors).not.toContain("https://*.vercel.app");
     expect(enforced?.match(/frame-ancestors/gi)).toEqual(["frame-ancestors"]);
     expect(value("X-Frame-Options")).toBeUndefined();
     expect(value("Content-Security-Policy-Report-Only")).toBe(enforced);
