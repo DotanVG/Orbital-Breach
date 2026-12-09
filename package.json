@@ -8,10 +8,10 @@
     "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\""
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
+    "@types/node": "^22.20.7",
     "@vitest/coverage-v8": "^5.1.2",
-    "concurrently": "^10.0.7",
-    "playwright": "1.65.1",
+    "concurrently": "^10.1.0",
+    "playwright": "1.65.2",
     "vitest": "^5.1.2"
   }
 }
