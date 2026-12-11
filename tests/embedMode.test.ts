@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { isEmbedMode } from "../client/src/embed";
+import { isArcadeMode, isEmbedMode } from "../client/src/embed";
+
+describe("isArcadeMode", () => {
+  it("only enables arcade from its exact explicit flag and leaves portal precedence intact", () => {
+    expect(isArcadeMode("?embed=1&mode=arcade")).toBe(true);
+    expect(isArcadeMode("?mode=arcade")).toBe(true);
+    expect(isArcadeMode("?embed=1")).toBe(false);
+    expect(isArcadeMode("?mode=ARCADE")).toBe(false);
+    expect(isArcadeMode("?mode=arcade&portal=true")).toBe(false);
+  });
+});
 
 describe("isEmbedMode", () => {
   it("returns true when embed is explicitly enabled", () => {

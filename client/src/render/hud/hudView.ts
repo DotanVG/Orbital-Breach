@@ -866,6 +866,26 @@ const HUD_CSS = `
   .ob-marker__reticle { width: 46px; height: 46px; margin: auto; font: 38px/46px monospace; }
   .ob-marker__label { display: inline-flex; gap: 10px; padding: 4px 8px; border: 1px solid currentColor; border-radius: 5px; background: rgba(7,10,18,.94); transform: translateY(var(--marker-label-shift, 0px)); }
   .ob-marker__label b { color: #fff; white-space: nowrap; }
+  .ob-hud-root--arcade .ob-marker__label { display: none; }
+  .ob-hud-root--arcade .ob-score-cluster { top: 10px; gap: 4px; }
+  .ob-hud-root--arcade .ob-score-pill { gap: 7px; padding: 5px 11px; }
+  .ob-hud-root--arcade .ob-score-value { min-width: 58px; font-size: 20px; letter-spacing: .08em; }
+  .ob-hud-root--arcade .ob-round-timer { padding: 3px 8px; font-size: 11px; }
+  .ob-hud-root--arcade .ob-countdown {
+    top: 66px;
+    transform: translateX(-50%);
+    padding: 0 8px;
+    border-radius: 5px;
+    font-size: 24px;
+  }
+  .ob-hud-root--arcade .ob-help-toggle, .ob-arcade .ob-session-launcher {
+    box-sizing: border-box;
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  .ob-hud-root--arcade .ob-help-toggle { top: 10px; left: 10px; font-size: 18px; }
+  .ob-arcade .ob-session-launcher { top: 10px; right: 10px; }
   .ob-marker--grab .ob-marker__label { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translate(-50%, var(--marker-label-shift, 0px)); white-space: nowrap; }
   .ob-marker.is-edge .ob-marker__reticle { font-size: 25px; }
   .ob-cue-pulse .ob-marker__reticle,

@@ -105,6 +105,13 @@ describe('main startup routing', () => {
     },
   );
 
+  it('does not wake the multiplayer backend for a local arcade visit', async () => {
+    vi.stubGlobal('window', { location: { search: '?embed=1&mode=arcade' } });
+    await import('../client/src/main');
+    expect(wakeBackend).not.toHaveBeenCalled();
+    expect(start).toHaveBeenCalledOnce();
+  });
+
   it('reports a constructor failure without landing copy', async () => {
     boot.fail = true;
     vi.stubGlobal('window', { location: { search: '' } });

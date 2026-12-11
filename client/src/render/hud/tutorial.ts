@@ -81,15 +81,17 @@ export class FirstTimeTutorial {
   private completed = [false, false, false, false];
   private introRemaining = 0;
 
-  public constructor(private storage: StorageLike = resolveStorage()) {}
+  public constructor(private storage: StorageLike = resolveStorage(), private readonly enabled = true) {}
 
   public beginMatch(tutorial = false): void {
+    if (!this.enabled) return;
     this.firstMatch = this.storage.getItem(FIRST_MATCH_STORAGE_KEY) !== 'done';
     this.tutorialMatch = tutorial;
     this.guidanceElapsed = 0;
   }
 
   public completeMatch(): void {
+    if (!this.enabled) return;
     if (!this.tutorialMatch) this.storage.setItem(FIRST_MATCH_STORAGE_KEY, 'done');
   }
 
@@ -100,6 +102,7 @@ export class FirstTimeTutorial {
   }
 
   public forceRestart(): void {
+    if (!this.enabled) return;
     this.storage.setItem(FIRST_TIME_TUTORIAL_STORAGE_KEY, "");
     this.storage.setItem(INTRO_STORAGE_KEY, "seen");
     this.active = true;
@@ -109,6 +112,7 @@ export class FirstTimeTutorial {
   }
 
   public beginRun(): void {
+    if (!this.enabled) return;
     if (this.isCompleted()) {
       this.active = false;
       return;

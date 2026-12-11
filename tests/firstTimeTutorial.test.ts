@@ -34,6 +34,19 @@ function makeContext(overrides: Partial<TutorialContext> = {}): TutorialContext 
 }
 
 describe("FirstTimeTutorial", () => {
+  it("can be disabled without reading or changing normal-mode progress", () => {
+    const storage = { getItem: vi.fn(), setItem: vi.fn() };
+    const tutorial = new FirstTimeTutorial(storage, false);
+    tutorial.beginMatch();
+    tutorial.beginRun();
+    tutorial.forceRestart();
+    tutorial.noteShotFired();
+    expect(tutorial.update(makeContext())).toBeNull();
+    expect(tutorial.isIntroVisible()).toBe(false);
+    tutorial.completeMatch();
+    expect(storage.getItem).not.toHaveBeenCalled();
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
   it("walks through the grab, launch, fire, and breach prompts once", () => {
     const storage = new MemoryStorage();
     const tutorial = new FirstTimeTutorial(storage);
