@@ -1,3 +1,4 @@
+import { optionalStorage } from "./optionalStorage";
 import {
   ASSET_CREDITS,
   AUDIO_CREDITS,
@@ -1020,12 +1021,12 @@ export class SessionMenu {
   }
 
   private persistSettings(): void {
-    localStorage.setItem(STORAGE_KEYS.mouseSensitivity, String(this.settings.mouseSensitivity));
-    localStorage.setItem(STORAGE_KEYS.musicVolume, String(this.settings.musicVolume));
-    localStorage.setItem(STORAGE_KEYS.fullscreenEnabled, String(this.settings.fullscreenEnabled));
-    localStorage.setItem(STORAGE_KEYS.sfxVolume, String(this.settings.sfxVolume));
-    localStorage.setItem(STORAGE_KEYS.defaultCameraMode, this.settings.defaultCameraMode);
-    localStorage.setItem(STORAGE_KEYS.collisionVisEnabled, String(this.settings.collisionVisEnabled));
+    optionalStorage.setItem(STORAGE_KEYS.mouseSensitivity, String(this.settings.mouseSensitivity));
+    optionalStorage.setItem(STORAGE_KEYS.musicVolume, String(this.settings.musicVolume));
+    optionalStorage.setItem(STORAGE_KEYS.fullscreenEnabled, String(this.settings.fullscreenEnabled));
+    optionalStorage.setItem(STORAGE_KEYS.sfxVolume, String(this.settings.sfxVolume));
+    optionalStorage.setItem(STORAGE_KEYS.defaultCameraMode, this.settings.defaultCameraMode);
+    optionalStorage.setItem(STORAGE_KEYS.collisionVisEnabled, String(this.settings.collisionVisEnabled));
   }
 
   private renderSettings(): void {
@@ -1134,19 +1135,19 @@ function buildInstructionItem(item: { title: string; body: string }, wide = fals
 }
 
 function loadSettings(): SessionSettings {
-  const rawSensitivity = localStorage.getItem(STORAGE_KEYS.mouseSensitivity);
+  const rawSensitivity = optionalStorage.getItem(STORAGE_KEYS.mouseSensitivity);
   const sensitivity = rawSensitivity !== null ? parseFloat(rawSensitivity) : DEFAULT_SETTINGS.mouseSensitivity;
   // Always default music to ON — never persist "off" state across sessions.
   // Stale "0" values from prior sessions would silently gate all audio on mobile.
-  localStorage.removeItem(STORAGE_KEYS.soundtrackEnabled);
+  optionalStorage.removeItem(STORAGE_KEYS.soundtrackEnabled);
   const fullscreenEnabled = isFullscreenSupported()
-    ? localStorage.getItem(STORAGE_KEYS.fullscreenEnabled)
+    ? optionalStorage.getItem(STORAGE_KEYS.fullscreenEnabled)
     : "false";
-  const rawMusicVolume = localStorage.getItem(STORAGE_KEYS.musicVolume);
+  const rawMusicVolume = optionalStorage.getItem(STORAGE_KEYS.musicVolume);
   const musicVolume = rawMusicVolume !== null ? parseFloat(rawMusicVolume) : DEFAULT_SETTINGS.musicVolume;
-  const rawSfxVolume = localStorage.getItem(STORAGE_KEYS.sfxVolume);
+  const rawSfxVolume = optionalStorage.getItem(STORAGE_KEYS.sfxVolume);
   const sfxVolume = rawSfxVolume !== null ? parseFloat(rawSfxVolume) : DEFAULT_SETTINGS.sfxVolume;
-  const savedCameraMode = localStorage.getItem(STORAGE_KEYS.defaultCameraMode);
+  const savedCameraMode = optionalStorage.getItem(STORAGE_KEYS.defaultCameraMode);
 
   return {
     mouseSensitivity: Number.isFinite(sensitivity) ? clamp(sensitivity, 0.0005, 0.004) : DEFAULT_SETTINGS.mouseSensitivity,
@@ -1155,7 +1156,7 @@ function loadSettings(): SessionSettings {
     musicVolume: Number.isFinite(musicVolume) ? clamp(musicVolume, 0, 100) : DEFAULT_SETTINGS.musicVolume,
     sfxVolume: Number.isFinite(sfxVolume) ? clamp(sfxVolume, 0, 100) : DEFAULT_SETTINGS.sfxVolume,
     defaultCameraMode: savedCameraMode === "third" ? "third" : "first",
-    collisionVisEnabled: localStorage.getItem(STORAGE_KEYS.collisionVisEnabled) === "true",
+    collisionVisEnabled: optionalStorage.getItem(STORAGE_KEYS.collisionVisEnabled) === "true",
   };
 }
 

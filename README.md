@@ -6,6 +6,8 @@
 
 [Play Orbital Breach](https://orbital-breach.vercel.app) | [Itch.io](https://dotanv.itch.io) | [Source](https://github.com/DotanVG/Orbital-Breach)
 
+Cabinet embeds can opt into the compact local solo launcher with `?mode=arcade`. Regular links and `?embed=1` retain the full game menu. The arcade launcher starts a local bot match only when the player presses **Play solo**.
+
 Orbital Breach runs in the browser with no account or install. The game supports solo bot matches, online multiplayer rooms, mobile touch controls, Vibe Jam portal handoff, and post-match debrief stats.
 
 ## The Match
