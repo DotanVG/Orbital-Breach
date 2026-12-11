@@ -22,7 +22,8 @@ import { GunViewModel } from "../render/gun";
 import { buildRoundEndHtml, HUD } from "../render/hud";
 import { FirstTimeTutorial } from "../render/hud/tutorial";
 import { SceneManager } from "../render/scene";
-import { isEmbedMode } from "../embed";
+import { isArcadeMode, isEmbedMode } from "../embed";
+import { showArcadeMenu } from "../ui/arcadeMenu";
 import { KillFeed } from "../ui/kill-feed";
 import { initGlobalCursor, type GlobalCursor } from "../ui/globalCursor";
 import { revealBootCoverNow } from "../ui/bootCover";
@@ -92,6 +93,8 @@ export class App {
   private onlineBreachReported = false;
   private combatPresentationActive = false;
   private embedMode = false;
+  private readonly arcadeMode: boolean;
+  private arcadeMenu: HTMLElement | null = null;
   private portalArrivalPending = false;
   private portalUrlCleaned = false;
   private restorePointerLockAfterScoreboard = false;
@@ -133,11 +136,14 @@ export class App {
   private selectedCameraViewMode: CameraViewMode;
   private victoryOrbitAngle = 0;
   private victoryPresentation: VictoryPresentation | null = null;
-  private tutorial = new FirstTimeTutorial();
+  private readonly tutorial: FirstTimeTutorial;
 
   public constructor(cursor = initGlobalCursor()) {
     this.portalParams = getPortalParams();
     this.embedMode = isEmbedMode();
+    this.arcadeMode = isArcadeMode();
+    this.tutorial = new FirstTimeTutorial(undefined, !this.arcadeMode);
+    document.body.classList.toggle("ob-arcade", this.arcadeMode);
     this.portalArrivalPending = isPortalArrival();
     this.sceneMgr = new SceneManager();
     this.sound = new SoundEngine(this.sceneMgr.getCamera(), this.sceneMgr.getScene());
@@ -150,7 +156,7 @@ export class App {
     this.arena = new Arena(this.sceneMgr.getScene());
     this.player = new LocalPlayer(this.sceneMgr.getScene());
     this.player.onFullyFrozen = () => this.sound.playHit();
-    this.hud = new HUD();
+    this.hud = new HUD(this.arcadeMode);
     this.hud.onHelpToggle = () => this.setHelpVisible(!this.helpVisible);
     this.hud.onIntroDismiss = () => this.tutorial.dismissIntro();
     this.menu = new MainMenu();
@@ -499,6 +505,8 @@ export class App {
         noBots: true,
       });
       revealBootCoverNow();
+    } else if (this.arcadeMode) {
+      this.openArcadeMenu();
     } else if (this.embedMode) {
       this.cleanEmbedUrl();
       this.menu.show();
@@ -732,8 +740,10 @@ export class App {
     const openSign = this.arena.getBreachOpenSign(this.player.team);
     this.cam.resetForBreachSpawn(cameraYawFacingBreachOpening(openAxis, openSign));
 
-    initVibeJamPortal(this.sceneMgr.getScene(), this.portalParams);
-    this.match.addOutboundVibeJamPortal(this.portalParams);
+    if (!this.arcadeMode) {
+      initVibeJamPortal(this.sceneMgr.getScene(), this.portalParams);
+      this.match.addOutboundVibeJamPortal(this.portalParams);
+    }
 
     this.arena.setPortalDoorsOpen(false);
     if (arrivalThisRound) {
@@ -838,7 +848,8 @@ export class App {
     this.input.setUiBlocked(false);
     this.match.dispose();
     this.sessionMenu.setLauncherVisible(false);
-    this.menu.show();
+    if (this.arcadeMode) this.openArcadeMenu();
+    else this.menu.show();
   }
 
   private openSessionMenu(view: "settings" | "instructions" | "credits" = "settings"): void {
@@ -1068,6 +1079,16 @@ export class App {
 
   // â”€â”€ Solo match start â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
+  private openArcadeMenu(): void {
+    this.arcadeMenu?.remove();
+    this.arcadeMenu = showArcadeMenu(() => {
+      this.arcadeMenu?.remove();
+      this.arcadeMenu = null;
+      this.startSoloMatch({ name: DEFAULT_PLAYER_NAME, teamSize: 1 });
+    });
+    revealBootCoverNow();
+  }
+
   private startTutorialMatch(selection: PlaySelection): void {
     this.tutorial.forceRestart();
     this.startSoloMatch({ ...selection, teamSize: 1, noBots: true }, true);
@@ -1096,7 +1117,7 @@ export class App {
     }
     this.multiplayer.hide();
     this.hud.setVisible(true);
-    this.killFeed.setVisible(true);
+    this.killFeed.setVisible(!this.arcadeMode);
     this.input.setUiBlocked(false);
     this.sessionMenu.setLauncherVisible(true);
 

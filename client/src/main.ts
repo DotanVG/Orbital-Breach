@@ -2,13 +2,14 @@ import { inject } from "@vercel/analytics";
 import { injectSpeedInsights } from "@vercel/speed-insights";
 import { trackLandingVisitOnce } from "./analytics/analytics";
 import { App } from "./app";
+import { isArcadeMode } from "./embed";
 import { wakeBackend } from "./net/wakeBackend";
 import { initGlobalCursor } from "./ui/globalCursor";
 
 inject({ mode: import.meta.env.DEV ? "development" : "production" });
 injectSpeedInsights();
 trackLandingVisitOnce();
-wakeBackend();
+if (!isArcadeMode()) wakeBackend();
 
 const cursor = initGlobalCursor();
 

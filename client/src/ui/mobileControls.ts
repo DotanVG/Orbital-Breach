@@ -146,6 +146,32 @@ const CSS = `
     background: rgba(38, 38, 65, 0.94);
     border-color: rgba(180, 180, 255, 0.55);
   }
+  /* Keep the iframe's center clear. Unlike the phone viewport, its game viewport can be only 225 px tall. */
+  .ob-arcade .mob-overlay { --ob-action: clamp(44px, 15vw, 62px); }
+  .ob-arcade .mob-joystick-zone {
+    left: max(10px, env(safe-area-inset-left, 0px));
+    bottom: calc(35px + env(safe-area-inset-bottom, 0px));
+    width: clamp(70px, 27vw, 104px);
+    height: clamp(70px, 27vw, 104px);
+  }
+  .ob-arcade .mob-joystick-base { width: 100%; height: 100%; box-sizing: border-box; }
+  .ob-arcade .mob-joystick-thumb { width: 38px; height: 38px; }
+  .ob-arcade .mob-power-track {
+    left: max(10px, env(safe-area-inset-left, 0px));
+    bottom: calc(38px + env(safe-area-inset-bottom, 0px));
+    height: min(134px, 49vh);
+  }
+  .ob-arcade :is(.mob-btn-fire, .mob-btn-jump, .mob-btn-grab) {
+    box-sizing: border-box;
+    width: var(--ob-action);
+    height: var(--ob-action);
+    right: max(10px, env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    font-size: 9px;
+    letter-spacing: .05em;
+  }
+  .ob-arcade .mob-btn-jump { bottom: calc(21px + var(--ob-action) + env(safe-area-inset-bottom, 0px)); }
+  .ob-arcade .mob-btn-grab { right: calc(max(10px, env(safe-area-inset-right, 0px)) + var(--ob-action) + 9px); }
 `;
 
 export class MobileControls {

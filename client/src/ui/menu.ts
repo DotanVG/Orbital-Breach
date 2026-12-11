@@ -1,3 +1,4 @@
+import { optionalStorage } from "./optionalStorage";
 import { holdBootCoverUntilMenuPresented } from './bootCover';
 import { createMenuView, injectMenuStyle, type MenuElements } from './menu/menuView';
 import { isTouchDevice } from '../platform';
@@ -34,8 +35,8 @@ export class MainMenu {
       this.styleEl = injectMenuStyle();
     }
 
-    const savedName = localStorage.getItem(STORAGE_KEY) ?? '';
-    const savedSize = Number(localStorage.getItem(MATCH_SIZE_STORAGE_KEY) ?? '1');
+    const savedName = optionalStorage.getItem(STORAGE_KEY) ?? '';
+    const savedSize = Number(optionalStorage.getItem(MATCH_SIZE_STORAGE_KEY) ?? '1');
     const elements = createMenuView(
       savedName,
       isMatchTeamSize(savedSize) ? savedSize : 1,
@@ -48,11 +49,11 @@ export class MainMenu {
 
     const handleNameInput = (): void => {
       const v = elements.nameInput.value.trim();
-      if (v) localStorage.setItem(STORAGE_KEY, v);
+      if (v) optionalStorage.setItem(STORAGE_KEY, v);
       this.validateName(elements);
     };
     const handleMatchSizeChange = (): void => {
-      localStorage.setItem(MATCH_SIZE_STORAGE_KEY, elements.matchSizeSelect.value);
+      optionalStorage.setItem(MATCH_SIZE_STORAGE_KEY, elements.matchSizeSelect.value);
     };
     const handlePlaySolo = (): void => {
       if (!this.checkNameBeforePlay(elements)) return;
@@ -192,8 +193,8 @@ export class MainMenu {
     const matchSizeValue = Number(this.menu?.matchSizeSelect.value ?? '1');
     const teamSize = isMatchTeamSize(matchSizeValue) ? matchSizeValue : 1;
     const finalName = name || DEFAULT_PLAYER_NAME;
-    localStorage.setItem(STORAGE_KEY, finalName);
-    localStorage.setItem(MATCH_SIZE_STORAGE_KEY, String(teamSize));
+    optionalStorage.setItem(STORAGE_KEY, finalName);
+    optionalStorage.setItem(MATCH_SIZE_STORAGE_KEY, String(teamSize));
     return { name: finalName, teamSize };
   }
 }
