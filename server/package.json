@@ -6,7 +6,7 @@
     "node": "22.x"
   },
   "scripts": {
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/server/src/index.js"
   },
@@ -22,7 +22,7 @@
     "typescript": "^6.0.3"
   },
   "devDependencies": {
-    "ts-node-dev": "^2.0.0"
+    "tsx": "^4.23.15"
   },
   "overrides": {
     "qs": "6.16.1",
