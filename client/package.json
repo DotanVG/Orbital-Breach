@@ -37,6 +37,7 @@
   "overrides": {
     "esbuild": "^0.28.1",
     "postcss": "8.5.29",
-    "nanoid": "3.3.19"
+    "nanoid": "3.3.19",
+    "ws": "8.23.0"
   }
 }
