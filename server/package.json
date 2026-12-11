@@ -28,6 +28,7 @@
     "qs": "6.16.1",
     "proxy-addr": "2.0.8",
     "nanoid": "3.3.18",
-    "brace-expansion": "1.1.21"
+    "brace-expansion": "1.1.21",
+    "ws": "8.23.0"
   }
 }
