@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GITHUB_ICON_SVG, ITCH_ICON_SVG } from "../client/src/ui/linkIcons";
+import { GITHUB_ICON_SVG, ITCH_ICON_SVG, PRIVACY_ICON_SVG } from "../client/src/ui/linkIcons";
 
 describe("external link icons", () => {
   it("uses the official GitHub mark instead of the old sketch icon", () => {
@@ -13,5 +13,12 @@ describe("external link icons", () => {
   it("leaves the itch.io icon unchanged", () => {
     expect(ITCH_ICON_SVG).toContain('viewBox="0 0 18 18"');
     expect(ITCH_ICON_SVG).toContain("M11.5 9.5l1.5.5-1.5.5");
+  });
+
+  it("gives the privacy chip a shield icon so the icon span is not empty", () => {
+    expect(PRIVACY_ICON_SVG).toContain("<svg");
+    expect(PRIVACY_ICON_SVG).toContain('viewBox="0 0 16 16"');
+    expect(PRIVACY_ICON_SVG).toContain('fill="currentColor"');
+    expect(PRIVACY_ICON_SVG).toContain("aria-hidden");
   });
 });

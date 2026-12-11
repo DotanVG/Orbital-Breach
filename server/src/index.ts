@@ -7,7 +7,7 @@ import { MULTIPLAYER_BROWSER_ROOM_NAME, MULTIPLAYER_ROOM_NAME } from "../../shar
 import { OrbitalLobbyRoom } from "./colyseus/OrbitalLobbyRoom";
 import { buildPublicRoomDirectory } from "./colyseus/roomDirectory";
 import { buildCorsHeaders, createOriginMatcher, parseOriginList } from "./cors";
-import { installMatchmakeRateLimit, resolveTrustProxyHops } from "./matchmakeRateLimit";
+import { installMatchmakeRateLimit, rateLimitClientKey, resolveTrustProxyHops } from "./matchmakeRateLimit";
 
 const PORT = Number(process.env.PORT || 2567);
 const NODE_ENV = process.env.NODE_ENV ?? "development";
@@ -42,8 +42,9 @@ async function main(): Promise<void> {
     ...(publicAddress ? { publicAddress } : {}),
     express: (app) => {
       app.disable("x-powered-by");
-      // Same hop count as the /matchmake limiter, so /health, /wake, and /rooms
-      // key off the client address rather than Render's proxy.
+      // Unset TRUST_PROXY_HOPS is 1 in production (Render's proxy) and 0 in
+      // development. An explicit count still wins. Hop 1 is the Cloudflare
+      // edge in X-Forwarded-For, so the limiters key on CF-Connecting-IP.
       app.set("trust proxy", trustProxyHops);
 
       app.use(
@@ -58,6 +59,7 @@ async function main(): Promise<void> {
         max: 60,
         standardHeaders: true,
         legacyHeaders: false,
+        keyGenerator: (req) => rateLimitClientKey(req, trustProxyHops),
       });
 
       const probePayload = () => ({
@@ -103,8 +105,8 @@ async function main(): Promise<void> {
   await gameServer.listen(PORT);
 
   // Colyseus serves /matchmake on the HTTP server before the Express app, so the
-  // limiter has to wrap that listener. TRUST_PROXY_HOPS selects the client
-  // address (default: 1 hop in production, the socket peer in development).
+  // limiter has to wrap that listener. It emits draft-8 RateLimit headers and
+  // keys on CF-Connecting-IP when a proxy hop is trusted.
   if (transport.server) {
     installMatchmakeRateLimit(transport.server, {
       trustProxyHops,

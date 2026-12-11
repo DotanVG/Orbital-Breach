@@ -1,8 +1,10 @@
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import type { Server as HttpsServer } from "node:https";
+import { isIP } from "node:net";
+import express from "express";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { buildCorsHeaders } from "./cors";
-import { createSlidingWindowLimiter } from "./slidingWindow";
 
 /** Join/create bursts from one address. A player uses a handful; this stops floods. */
 export const MATCHMAKE_RATE_LIMIT_MAX = 240;
@@ -30,40 +32,28 @@ export function resolveTrustProxyHops(value: string | undefined, isProd: boolean
 }
 
 /**
- * Closest address first: the TCP peer, then X-Forwarded-For from the right.
- * `trustProxyHops` is how many of those proxies to skip.
+ * Cloudflare's single visitor address. A list, a duplicate header, or any
+ * non-IP is not that value — the caller falls back to `req.ip`.
  */
-export function requestClientIp(req: IncomingMessage, trustProxyHops: number): string {
-  const socketAddr = req.socket?.remoteAddress ?? "unknown";
-  if (trustProxyHops <= 0) return socketAddr;
-
-  const forwarded = req.headers["x-forwarded-for"];
-  const raw = Array.isArray(forwarded) ? forwarded.join(",") : forwarded;
-  const headerHops = raw ? raw.split(",").map((part) => part.trim()).filter(Boolean) : [];
-  if (headerHops.length === 0) return socketAddr;
-
-  const chain = [socketAddr, ...headerHops.reverse()];
-  const index = Math.min(trustProxyHops, chain.length - 1);
-  return chain[index] ?? socketAddr;
+export function cloudflareConnectingIp(header: string | string[] | undefined): string | undefined {
+  if (typeof header !== "string") return undefined;
+  const value = header.trim();
+  return isIP(value) ? value : undefined;
 }
 
-export interface MatchmakeLimiter {
-  allow(ip: string, now: number): boolean;
-  readonly size: number;
-}
-
-/** Per-IP window. Each check drops buckets whose hits have all expired. */
-export function createMatchmakeLimiter(limit: number, windowMs: number): MatchmakeLimiter {
-  const buckets = createSlidingWindowLimiter(limit, windowMs);
-  return {
-    allow(ip, now) {
-      buckets.prune(now);
-      return buckets.allow(ip, now);
-    },
-    get size() {
-      return buckets.size;
-    },
-  };
+/**
+ * Rate-limit key. Behind a trusted proxy, Render's public edge is Cloudflare,
+ * which sets `CF-Connecting-IP` to the visitor. `X-Forwarded-For` is not used
+ * here: hop 1 is the rotating edge address, and earlier entries can be client
+ * supplied. With zero trusted hops the header is ignored, because the client
+ * can set it on a direct socket. Otherwise the key is Express `req.ip`.
+ */
+export function rateLimitClientKey(
+  req: { ip?: string; headers: IncomingHttpHeaders; socket?: { remoteAddress?: string | null } },
+  trustProxyHops: number,
+): string {
+  const fromEdge = trustProxyHops > 0 ? cloudflareConnectingIp(req.headers["cf-connecting-ip"]) : undefined;
+  return ipKeyGenerator(fromEdge ?? req.ip ?? req.socket?.remoteAddress ?? "unknown");
 }
 
 export function installMatchmakeRateLimit(
@@ -73,32 +63,47 @@ export function installMatchmakeRateLimit(
     isAllowedOrigin: (origin: string | null | undefined) => boolean;
     max?: number;
     windowMs?: number;
-    now?: () => number;
   },
 ): void {
-  const limiter = createMatchmakeLimiter(
-    options.max ?? MATCHMAKE_RATE_LIMIT_MAX,
-    options.windowMs ?? MATCHMAKE_RATE_LIMIT_WINDOW_MS,
-  );
-  const now = options.now ?? Date.now;
-  const listeners = server.listeners("request") as Array<(req: IncomingMessage, res: ServerResponse) => void>;
-  server.removeAllListeners("request");
-  server.on("request", (req, res) => {
-    const pathname = (req.url ?? "/").split("?")[0];
-    if (isMatchmakePath(pathname) && !limiter.allow(requestClientIp(req, options.trustProxyHops), now())) {
+  // Colyseus prepends its own /matchmake listener and removes the Express app
+  // from the HTTP server, so an Express route middleware never sees those
+  // requests. This gate runs first and only counts matchmake paths.
+  const gate = express();
+  gate.disable("x-powered-by");
+  gate.set("trust proxy", options.trustProxyHops);
+
+  const limiter = rateLimit({
+    windowMs: options.windowMs ?? MATCHMAKE_RATE_LIMIT_WINDOW_MS,
+    limit: options.max ?? MATCHMAKE_RATE_LIMIT_MAX,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+    keyGenerator: (req) => rateLimitClientKey(req, options.trustProxyHops),
+    skip: (req) => !isMatchmakePath(req.path),
+    handler: (req, res) => {
       const originHeader = req.headers.origin;
       const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
-      res.writeHead(429, {
-        "Content-Type": "application/json; charset=utf-8",
-        ...buildCorsHeaders(origin, options.isAllowedOrigin),
-      });
+      res.status(429);
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      for (const [key, value] of Object.entries(buildCorsHeaders(origin, options.isAllowedOrigin))) {
+        res.setHeader(key, value);
+      }
       res.end(JSON.stringify({ ok: false, error: "rate_limited" }));
-      return;
-    }
-    if (isMatchmakePath(pathname)) remapCloudflareReservedStatus(res);
-    for (const listener of listeners) {
-      listener.call(server, req, res);
-    }
+    },
+  });
+  gate.use(limiter);
+
+  const listeners = server.listeners("request") as Array<(req: IncomingMessage, res: ServerResponse) => void>;
+  server.removeAllListeners("request");
+  // Express runs as `fn(req, res, next)` here. Its published call signature omits `next`.
+  const handle = gate as unknown as (req: IncomingMessage, res: ServerResponse, next: () => void) => void;
+  server.on("request", (req, res) => {
+    const pathname = (req.url ?? "/").split("?")[0];
+    handle(req, res, () => {
+      if (isMatchmakePath(pathname)) remapCloudflareReservedStatus(res);
+      for (const listener of listeners) {
+        listener.call(server, req, res);
+      }
+    });
   });
 }
 

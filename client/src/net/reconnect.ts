@@ -45,6 +45,14 @@ const FINAL_RECONNECT_CODES: readonly number[] = [
   ErrorCode.APPLICATION_ERROR,
 ];
 
+// After the server remaps Colyseus 52x matchmake statuses (520/521 -> 404,
+// 522/524 -> 410), the SDK's MatchMakeError keeps only that HTTP status and
+// may drop data.code. A bare 410 is ambiguous: MATCHMAKE_EXPIRED (524) can
+// reject a still-valid token before the server notices the dropped socket.
+// HTTP 400 and WS 524 also stay retryable unless an original final code survives.
+export const HTTP_ROOM_NOT_FOUND = 404;
+export const HTTP_ROOM_GONE = 410;
+
 function numericCode(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
@@ -61,12 +69,37 @@ export function reconnectErrorDataCode(error: unknown): number | undefined {
   return numericCode(data.code);
 }
 
-/** Intentional leave, kick, or room disposed / not found. No message-string matching. */
+function hasHttpStatus(error: unknown, status: number): boolean {
+  return reconnectErrorCode(error) === status || reconnectErrorDataCode(error) === status;
+}
+
+/** Positive invalid-room evidence; HTTP 410 alone can also mean a pending token. */
+export function isReconnectRoomGone(error: unknown): boolean {
+  if (hasHttpStatus(error, HTTP_ROOM_NOT_FOUND)) return false;
+  const code = reconnectErrorCode(error);
+  const dataCode = reconnectErrorDataCode(error);
+  if (code === ErrorCode.MATCHMAKE_INVALID_ROOM_ID || dataCode === ErrorCode.MATCHMAKE_INVALID_ROOM_ID) return true;
+  // Prefer a surviving original code over even an explicit disposal message.
+  if (dataCode !== undefined) return false;
+  return hasHttpStatus(error, HTTP_ROOM_GONE)
+    && error instanceof Error
+    && /^room(?: "[^"]+")? has been disposed\.$/.test(error.message);
+}
+
+/** Intentional leave, kick, or a room known to be disposed / not found. */
 export function isFinalReconnectRejection(error: unknown): boolean {
   const code = reconnectErrorCode(error);
   const dataCode = reconnectErrorDataCode(error);
+  if (hasHttpStatus(error, HTTP_ROOM_NOT_FOUND) || isReconnectRoomGone(error)) {
+    return true;
+  }
   return (code !== undefined && FINAL_RECONNECT_CODES.includes(code))
     || (dataCode !== undefined && FINAL_RECONNECT_CODES.includes(dataCode));
+}
+
+/** Remapped 522/524 without definitive room-gone evidence needs the token budget. */
+export function isAmbiguousReconnectRejection(error: unknown): boolean {
+  return hasHttpStatus(error, HTTP_ROOM_GONE) && !isFinalReconnectRejection(error);
 }
 
 export function isTransportError(error: unknown): boolean {
