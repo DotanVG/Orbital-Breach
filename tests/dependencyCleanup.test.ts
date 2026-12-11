@@ -28,6 +28,10 @@ describe("dependency cleanup", () => {
     expect(server.dependencies["@types/express"]).toBeTruthy();
     expect(server.devDependencies?.["@types/cors"]).toBeUndefined();
     expect(server.devDependencies?.typescript).toBeUndefined();
-    expect(server.devDependencies?.["ts-node-dev"]).toBeTruthy();
+    expect(server.devDependencies?.["ts-node-dev"]).toBeUndefined();
+    expect(server.dependencies.tsx).toBeUndefined();
+    expect(server.devDependencies?.tsx).toBeTruthy();
+    const lock = JSON.parse(readFileSync(new URL("../server/package-lock.json", import.meta.url), "utf8"));
+    expect(Object.keys(lock.packages).some((path) => path.endsWith("/glob"))).toBe(false);
   });
 });
