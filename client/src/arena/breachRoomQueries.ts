@@ -28,6 +28,25 @@ export function isInBreachRoom(pos: Vec3Like, bounds: BreachRoomBounds): boolean
   return true;
 }
 
+export interface BreachRoomExit extends BreachRoomBounds {
+  /** Direction from the back wall toward the arena along `openAxis`. */
+  openSign: 1 | -1;
+}
+
+/**
+ * True once a BREACH-phase player has walked out through the open face.
+ *
+ * The other five faces (and a closed door) are solid body colliders, but the
+ * player anchor sits up to ~0.1 m ahead of the body box, so it can poke past a
+ * wall the body is touching. `isInBreachRoom` alone therefore lets a player
+ * "leave" through the back or side walls (DOT-130). Only the opening counts.
+ */
+export function hasExitedBreachRoom(pos: Vec3Like, room: BreachRoomExit, doorOpen: boolean): boolean {
+  if (!doorOpen) return false;
+  const { center, openAxis, openSign } = room;
+  return (getAxis(pos, openAxis) - getAxis(center, openAxis)) * openSign >= BREACH_ROOM_D / 2;
+}
+
 /**
  * True when `pos` is at least `minDepth` units past the open face of the
  * breach room — used for win detection and gravity activation.

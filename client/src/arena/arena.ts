@@ -20,7 +20,7 @@ import {
 } from '../render/materials';
 import { buildBreachWalls } from './breachWalls';
 import { placePortalArenaBars } from './portalBars';
-import { isDeepInBreachRoom, isInBreachRoom } from './breachRoomQueries';
+import { hasExitedBreachRoom, isDeepInBreachRoom, isInBreachRoom } from './breachRoomQueries';
 import { bounceAgainstBoxes } from './obstacleCollision';
 import { PortalEnergyWall } from './portalEnergyWall';
 
@@ -190,6 +190,13 @@ export class Arena {
     const room = this.breachRooms[team];
     if (!room) return false;
     return isInBreachRoom(pos, { center: room.center, openAxis: room.openAxis });
+  }
+
+  /** BREACH → FLOATING test: only the open face (with its door open) is an exit. */
+  public hasExitedBreachRoom(pos: THREE.Vector3, team: 0 | 1): boolean {
+    const room = this.breachRooms[team];
+    if (!room) return false;
+    return hasExitedBreachRoom(pos, room, this.isGoalDoorOpen(team));
   }
 
   public isDeepInBreachRoom(pos: THREE.Vector3, team: 0 | 1, minDepth: number): boolean {
