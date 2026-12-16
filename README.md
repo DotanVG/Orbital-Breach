@@ -103,7 +103,7 @@ Debrief awards are generated from match stats:
 
 | Layer | Technology |
 | --- | --- |
-| Renderer | Three.js 0.179 |
+| Renderer | Three.js 0.187 |
 | Client | TypeScript 5.9, Vite 7.1 |
 | Multiplayer | `@colyseus/sdk` 0.17, `@colyseus/core` 0.17, `@colyseus/ws-transport` 0.17 |
 | Server | Node.js runtime, Express 5.2, TypeScript 5.9 |
