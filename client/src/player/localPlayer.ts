@@ -292,7 +292,7 @@ export class LocalPlayer {
       }
     }
 
-    if (!arena.isInBreachRoom(this.phys.pos, this.currentBreachTeam)) {
+    if (arena.hasExitedBreachRoom(this.phys.pos, this.currentBreachTeam)) {
       this.phase = 'FLOATING';
       const MIN_EXIT_SPEED = 2;
       const xzSpeed = Math.sqrt(this.phys.vel.x ** 2 + this.phys.vel.z ** 2);

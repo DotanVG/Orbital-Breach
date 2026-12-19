@@ -30,10 +30,22 @@ function topologyFor(mesh: SkinnedMesh): Pick<HitSurface, 'indices' | 'zones'> {
   return data;
 }
 
+/** Three r185+ `updateWorldMatrix()` recomputes a node only when
+ * `matrixWorldNeedsUpdate` is set, and the ancestor walk does not forward
+ * `force`. A parent that owns its local matrix (`matrixAutoUpdate === false`)
+ * and writes `matrix` directly never raises that flag, so skinned hits would
+ * stay on the previous world pose. Mark the queried root and its ancestors. */
+function markManualWorldMatrices(root: Object3D): void {
+  for (let node: Object3D | null = root; node; node = node.parent) {
+    if (!node.matrixAutoUpdate) node.matrixWorldNeedsUpdate = true;
+  }
+}
+
 /** Sample body AND helmet triangles. A hidden first-person root still takes
  * hits; guns/name tags are not skinned surfaces. Full native-skin oracle/debug
  * sampler; projectiles use the candidate BVHs below. */
 export function sampleHitSurfaces(root: Object3D): HitSurface[] {
+  markManualWorldMatrices(root);
   root.updateWorldMatrix(true, true);
   root.updateMatrixWorld(true); // refresh SkinnedMesh.bindMatrixInverse too
   const surfaces: HitSurface[] = [];
@@ -327,6 +339,7 @@ export function lazyHitSurfaces(root: Object3D): HitSurfaceQuery {
     if(!coarsePrepared) {
       envelopeValid=checkEnvelope();coarsePrepared=true;
       if(!envelopeValid) return true;
+      markManualWorldMatrices(root);
       root.updateWorldMatrix(true,false);
       const e=root.matrixWorld.elements,r=coarseRadius;
       const rx=r*Math.hypot(e[0],e[4],e[8]),ry=r*Math.hypot(e[1],e[5],e[9]),rz=r*Math.hypot(e[2],e[6],e[10]);
@@ -378,6 +391,7 @@ export function lazyHitSurfaces(root: Object3D): HitSurfaceQuery {
     prepared=true;
     if(!changed && states.every(s=>owners.get(s.mesh)===owner)) return;
     full=undefined;frame++;
+    markManualWorldMatrices(root);
     root.updateWorldMatrix(true,false);root.updateMatrixWorld(true);
     broad.makeEmpty();
     for(const state of states) {state.sampled.fill(0);owners.set(state.mesh,owner);}

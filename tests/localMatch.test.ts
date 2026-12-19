@@ -263,6 +263,7 @@ describe("LocalMatch", () => {
       getBreachOpenSign: (team: 0 | 1) => (team === 0 ? -1 : 1) as 1 | -1,
       getBreachRoomCenter: (team: 0 | 1) => new THREE.Vector3(team === 0 ? -18 : 18, 0, 0),
       getNearestBar: () => null,
+      hasExitedBreachRoom: () => false,
       isDeepInBreachRoom: () => false,
       isGoalDoorOpen: () => false,
       isInBreachRoom: () => true,

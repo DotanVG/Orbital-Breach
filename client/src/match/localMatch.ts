@@ -764,7 +764,7 @@ export class LocalMatch {
       }
     }
 
-    if (!arena.isInBreachRoom(bot.phys.pos, bot.currentBreachTeam)) {
+    if (arena.hasExitedBreachRoom(bot.phys.pos, bot.currentBreachTeam)) {
       bot.phase = "FLOATING";
     }
   }
