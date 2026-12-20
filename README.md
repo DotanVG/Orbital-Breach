@@ -2,6 +2,12 @@
 
 # Orbital Breach
 
+<!-- deployment-links:begin -->
+[![Open Production](https://img.shields.io/badge/Production-111827?style=for-the-badge&logo=vercel)](https://orbital-breach.vercel.app/) [![Open Staging](https://img.shields.io/badge/Staging-2563eb?style=for-the-badge&logo=vercel)](https://orbital-breach-git-staging-dotanvgs-projects.vercel.app/)
+
+Staging requires authorized Vercel access.
+<!-- deployment-links:end -->
+
 **Vibe Jam 2026 submission.** A zero-gravity team shooter about freezing the enemy squad, slingshotting through a debris arena, and physically breaching the opposing portal before they recover their formation.
 
 [Play Orbital Breach](https://orbital-breach.vercel.app) | [Itch.io](https://dotanv.itch.io) | [Source](https://github.com/DotanVG/Orbital-Breach)
