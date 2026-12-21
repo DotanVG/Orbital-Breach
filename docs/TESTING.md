@@ -22,6 +22,10 @@ node_modules/.bin/playwright install chromium  # first run; add --with-deps on L
 npm run build --prefix client
 npm run test:page-load
 
+# Victory dance in every winning pose, results layout and the ? Instructions icon
+# (five desktop/phone viewports; headless Chromium; --out also saves PNGs + a JSON report)
+npm run test:victory-help -- --out <qa-folder>
+
 # TypeScript typecheck (run before any commit)
 cd client && node_modules/.bin/tsc --noEmit
 cd server && node_modules/.bin/tsc --noEmit
