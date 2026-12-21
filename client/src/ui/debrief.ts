@@ -327,27 +327,28 @@ const CSS = `
   .ob-debrief-celebration::before, .ob-debrief-celebration::after { display: none; }
   .ob-debrief-celebration .ob-debrief-wrap {
     pointer-events: auto; width: 46vw; max-height: calc(100dvh - 32px);
-    padding: 18px; gap: 14px; background: rgba(4, 8, 18, 0.9);
+    padding: 18px; gap: 14px; background: rgba(4, 8, 18, 0.78);
     border: 1px solid var(--ob-debrief-accent-border);
+    grid-template-columns: minmax(0, 1fr);
   }
   .ob-debrief-celebration .ob-debrief-head { grid-template-columns: 1fr auto 1fr; gap: 8px; padding-bottom: 12px; }
   .ob-debrief-celebration .ob-ds-num { font-size: 44px; }
   .ob-debrief-celebration .ob-ds-name { font-size: 9px; letter-spacing: 2px; }
   .ob-debrief-celebration .ob-debrief-verdict { font-size: 22px; white-space: normal; }
   .ob-debrief-celebration .ob-dv-sub { font-size: 8px; letter-spacing: 1px; }
-  .ob-debrief-celebration .ob-debrief-grid { display: flex; flex-direction: column; gap: 12px; }
+  .ob-debrief-celebration .ob-debrief-grid { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .ob-debrief-celebration .ob-debrief-side { display: contents; }
   .ob-debrief-celebration .ob-debrief-actions {
     order: -1; position: sticky; top: 0; z-index: 2; margin: 0; width: 100%;
     background: #080c14;
   }
-  .ob-debrief-celebration .ob-debrief-btn { padding: 14px 10px; letter-spacing: 2px; min-height: 44px; }
+  .ob-debrief-celebration .ob-debrief-btn { padding: 14px 10px; letter-spacing: 2px; min-height: 44px; min-width: 0; overflow-wrap: anywhere; }
   .ob-debrief-celebration .ob-awards { order: 1; width: 100%; }
   .ob-debrief-celebration .ob-debrief-panel { width: 100%; padding: 12px; overflow-x: auto; }
   @media (orientation: portrait) {
     .ob-debrief-root.ob-debrief-celebration { align-items: flex-end; padding: 10px; }
     .ob-debrief-celebration .ob-debrief-wrap {
-      width: 100%; max-height: 36dvh; padding: 12px;
+      width: 100%; max-height: 48dvh; padding: 12px;
       margin-bottom: env(safe-area-inset-bottom, 0px);
     }
   }
