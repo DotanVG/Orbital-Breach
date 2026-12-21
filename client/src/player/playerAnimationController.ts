@@ -9,6 +9,12 @@ export const ANIM_RUN_HOLD = 'Alien_RunHold';
 export const ANIM_STANDING = 'Alien_Standing';
 export const ANIM_DEATH = 'Alien_Death';
 export const ANIM_FADE_SECONDS = 0.16;
+/** Mixer step while frozen, given the time already frozen before this frame.
+ * Lands the death crossfade exactly on ANIM_FADE_SECONDS, then holds, so every
+ * freeze holds the same pose at any frame rate (FROZEN_HELD collider, DOT-124). */
+export function frozenAnimationDt(frozenSeconds: number, dt: number): number {
+  return Math.max(0, Math.min(dt, ANIM_FADE_SECONDS - frozenSeconds));
+}
 export const BREACH_JUMP_TAKEOFF_SPEED = 0.78; // was 2.35 — 3× slower per design request
 
 const BREACH_BREATH_SPEED = 1.8;

@@ -3,7 +3,7 @@ import type { DamageState, PlayerPhase } from "../../../shared/schema";
 import { loadAlienRenderClone } from "../player/alienRenderAsset";
 import {
   ANIM_DEATH,
-  ANIM_FADE_SECONDS,
+  frozenAnimationDt,
   ANIM_FLOAT,
   ANIM_IDLE_HOLD,
   ANIM_RUN_HOLD,
@@ -101,17 +101,16 @@ export class SimulatedPlayerAvatar {
     if (phase === 'GRABBING' || phase === 'AIMING') this.animation.snapToAnimation(ANIM_STANDING);
     else this.animation.setTargetAnimation(animation);
 
-    // Hold the frozen pose: once the crossfade into ANIM_DEATH settles, tick
-    // the mixer with dt=0 so the alien doesn't keep flailing through the
-    // death loop. Reset the timer whenever phase leaves FROZEN.
+    // Hold the frozen pose: land the ANIM_DEATH crossfade exactly on its end,
+    // then tick the mixer with dt=0 so the alien doesn't keep flailing through
+    // the death loop. Reset the timer whenever phase leaves FROZEN.
+    const frozenBefore = this.frozenHoldTimer;
     if (phase === "FROZEN") {
       this.frozenHoldTimer += dt;
     } else {
       this.frozenHoldTimer = 0;
     }
-    const animationDt = phase === "FROZEN" && this.frozenHoldTimer > ANIM_FADE_SECONDS
-      ? 0
-      : dt;
+    const animationDt = phase === "FROZEN" ? frozenAnimationDt(frozenBefore, dt) : dt;
     this.animation.tickMixers(holding ? 0 : animationDt);
     if (phase === 'FLOATING') {
       this.animation.restoreFloatRightArmPose();
