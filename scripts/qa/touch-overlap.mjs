@@ -56,6 +56,13 @@ function installOverlapCheck() {
   };
   const name = el => el.id || `${el.closest('.ob-marker')?.id ?? ''} ${el.className}`.trim();
   window.__qaVisible = id => visible(document.getElementById(id));
+  /** Where each shown hint ended up, for the log: "hud-grab 118,372 150x54", or "(no room)" when hidden. */
+  window.__qaPlaces = () => ['hud-grab', 'hud-tutorial', 'hud-damage', 'hud-intro'].map(id => document.getElementById(id))
+    .filter(el => el.getBoundingClientRect().width > 0)
+    .map(el => {
+      const r = el.getBoundingClientRect();
+      return `${el.id} ${visible(el) ? `${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}` : '(no room)'}`;
+    }).join(' | ');
   window.__qaOverlaps = (hintSelector) => {
     const failures = [];
     const controls = [...document.querySelectorAll('.mob-btn, .mob-joystick-zone, .mob-power-track, .ob-session-launcher, #hud-help-toggle')].filter(visible);
@@ -154,7 +161,8 @@ try {
         const fixed = await page.evaluate(() => window.__qaOverlaps('#hud-tutorial, #hud-intro, #hud-grab, #hud-power-wrap, #hud-damage'));
         const sweep = scene.sweep === false ? { samples: 0, failures: [] } : await page.evaluate(sweepMarkers);
         await waitForFrames(page, 2);
-        row.checks.push({ scene: scene.name, missing, fixed, sweep });
+        const places = await page.evaluate(() => window.__qaPlaces());
+        row.checks.push({ scene: scene.name, places, missing, fixed, sweep });
         row.failures.push(...[...missing.map(id => `${id} is not visible`), ...fixed, ...sweep.failures].map(text => `${scene.name}: ${text}`));
         if (out) await page.screenshot({ path: resolve(out, `${row.viewport}-${scene.name}.png`) });
       }
@@ -162,7 +170,7 @@ try {
       row.errors.push(error.stack || error.message);
     } finally {
       const problems = [...row.failures, ...row.errors];
-      console.log(`${row.viewport}: ${problems.length ? 'FAIL' : 'PASS'}${problems.map(text => `\n  ${text}`).join('')}`);
+      console.log(`${row.viewport}: ${problems.length ? 'FAIL' : 'PASS'}${problems.map(text => `\n  ${text}`).join('')}${row.checks.map(check => `\n    ${check.scene}: ${check.places}`).join('')}`);
       await context.close();
     }
   }
