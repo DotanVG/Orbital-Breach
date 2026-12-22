@@ -41,7 +41,7 @@ const HUD_MARKUP = `
     <strong>FIRST FLIGHT</strong><span>Grab → Launch → Freeze / Breach</span>
     <button id="hud-intro-close" type="button" aria-label="Dismiss flight intro">×</button>
   </div>
-  <button id="hud-help-toggle" class="ob-help-toggle" type="button" aria-controls="hud-help" aria-expanded="false" aria-keyshortcuts="H">? Instructions <kbd>H</kbd></button>
+  <button id="hud-help-toggle" class="ob-help-toggle" type="button" aria-label="Instructions" title="Instructions (H)" aria-controls="hud-help" aria-expanded="false" aria-keyshortcuts="H">?</button>
 
   <div id="hud-tutorial" class="ob-tutorial" role="status" data-testid="hud-tutorial">
     <div id="hud-tutorial-step" class="ob-tutorial__eyebrow">FIRST FLIGHT 1/4</div>
@@ -829,9 +829,21 @@ const HUD_CSS = `
     position: absolute;
     left: max(18px, env(safe-area-inset-left));
     top: max(18px, env(safe-area-inset-top));
-    font: 12px "JetBrains Mono", monospace;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    border-color: var(--hud-team);
+    color: var(--hud-team);
+    background: radial-gradient(circle at 35% 30%, var(--hud-team-soft), rgba(7, 10, 18, 0.94) 70%);
+    box-shadow: 0 0 12px var(--hud-team-soft);
+    text-shadow: 0 0 8px var(--hud-team-glow);
+    font: 600 22px/1 "JetBrains Mono", monospace;
   }
-  .ob-help-toggle kbd { margin-left: 8px; color: #ffdf7f; }
+  .ob-help-toggle:hover, .ob-help-toggle[aria-expanded="true"] { box-shadow: 0 0 18px var(--hud-team-glow); }
   .ob-intro {
     display: none;
     position: absolute;
@@ -903,8 +915,7 @@ const HUD_CSS = `
   .ob-hud-root[data-cue="fire"] .ob-crosshair { width: 16px !important; height: 16px !important; background: transparent !important; border: 1px solid #ffdf7f; border-radius: 50%; }
   @keyframes ob-cue-breathe { 0%, 100% { outline-color: rgba(255,223,127,.35); } 50% { outline-color: #ffdf7f; } }
   @media (max-width: 640px) {
-    .ob-help-toggle { font-size: 11px; left: 10px; top: 10px; max-width: 110px; }
-    .ob-help-toggle kbd { display: none; }
+    .ob-help-toggle { left: max(10px, env(safe-area-inset-left)); top: max(10px, env(safe-area-inset-top)); }
     .ob-intro { top: 210px; bottom: auto; font-size: 12px; }
     .ob-help-panel { padding: 16px; }
     .ob-tutorial { width: 180px; top: 90px; }
