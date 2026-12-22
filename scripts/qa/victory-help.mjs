@@ -26,13 +26,13 @@ let browser;
 
 const frames = page => page.evaluate(() => window.__qaApp.sceneMgr.getRenderer().info.render.frame);
 
-async function waitForFrames(page, count = 2) {
+async function waitForFrames(page, count = 2, timeout = 20000) {
   const start = await frames(page);
   await page.waitForFunction(([start, count]) => window.__qaApp.sceneMgr.getRenderer().info.render.frame >= start + count,
-    [start, count], { polling: 'raf', timeout: 20000 });
+    [start, count], { polling: 'raf', timeout });
 }
 
-async function startSolo(page) {
+async function startSolo(page, timeout = 20000) {
   await page.evaluate(() => {
     const app = window.__qaApp;
     app.input.lockPointer = () => {};
@@ -42,8 +42,8 @@ async function startSolo(page) {
     app.player.update = () => {}; // hold the pilot still; HUD and render loop keep running
     app.input.exitPointerLock();
   });
-  await page.waitForFunction(() => document.querySelector('#hud-round-timer')?.textContent === '01:58', null, { timeout: 20000 });
-  await waitForFrames(page);
+  await page.waitForFunction(() => document.querySelector('#hud-round-timer')?.textContent === '01:58', null, { timeout });
+  await waitForFrames(page, 2, timeout);
 }
 
 /** The ? icon: size, label, and no overlap with the timer, scores or other top controls. */
@@ -179,8 +179,9 @@ try {
       await page.goto(`${base}/?embed=1`);
       await page.waitForFunction(() => window.__qaApp, null, { timeout: 60000 });
 
-      // DOT-176: the ? icon.
-      await startSolo(page);
+      // DOT-176: the ? icon. The page's first match also compiles every shader, which the
+      // software renderer on a CI runner can take over 20 s to do. Give it the page-load limit.
+      await startSolo(page, 60000);
       const help = await checkHelpIcon(page);
       row.checks.push({ label: 'help icon', ...help });
       assert.deepEqual(help.failures, [], `help icon: ${help.failures.join('; ')}`);
