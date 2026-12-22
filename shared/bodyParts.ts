@@ -5,6 +5,11 @@ export interface BodyPart { zone: HitZone; center: Vec3; half: Vec3 }
 // Swim: 129 samples across 2 s. Freeze: 385 samples covering upright, hold,
 // and 33 swim origins through the complete 0.16 s crossfade (DOT-124).
 // Physics volumes are independent of the current skinned damage surfaces.
+// FROZEN covers the whole 0.16 s freeze crossfade from any origin, so it is
+// much wider than the body. Once the crossfade finishes, every freeze holds the
+// same death pose; FROZEN_HELD fits that pose (body + helmet, 1 mm padding),
+// so a frozen body touches walls like a hovering one instead of stopping
+// 12-30 cm short (DOT-124).
 const parts: Record<string, readonly BodyPart[]> = {
   BREACH: [
     {"zone":"head","center":{"x":-0.0003245702513933746,"y":-0.17297990196751775,"z":0.29126896150514425},"half":{"x":0.11448205991584146,"y":0.12397990196751776,"z":0.13873103849485582}},
@@ -38,7 +43,21 @@ const parts: Record<string, readonly BodyPart[]> = {
     {"zone":"leftLeg","center":{"x":-0.055061442650692946,"y":-0.5558880671706754,"z":0.3117928986198552},"half":{"x":0.046918277722409876,"y":0.10576350729771417,"z":0.12231316917323092}},
     {"zone":"rightLeg","center":{"x":0.05373272867704849,"y":-0.5560948795975579,"z":0.305839838174756},"half":{"x":0.04907582177417249,"y":0.10617084131069743,"z":0.1322541333407402}},
   ],
+  FROZEN_HELD: [
+    {"zone":"head","center":{"x":0.00913,"y":-0.23617,"z":0.32792},"half":{"x":0.1478,"y":0.15571,"z":0.15142}},
+    {"zone":"body","center":{"x":0.00547,"y":-0.46297,"z":0.25817},"half":{"x":0.07579,"y":0.11471,"z":0.08615}},
+    {"zone":"leftArm","center":{"x":-0.0845,"y":-0.48173,"z":0.27796},"half":{"x":0.05412,"y":0.14151,"z":0.06427}},
+    {"zone":"rightArm","center":{"x":0.08814,"y":-0.47747,"z":0.29549},"half":{"x":0.06399,"y":0.13976,"z":0.08878}},
+    {"zone":"leftLeg","center":{"x":-0.05875,"y":-0.5599,"z":0.27568},"half":{"x":0.04249,"y":0.07142,"z":0.0862}},
+    {"zone":"rightLeg","center":{"x":0.0582,"y":-0.56705,"z":0.24649},"half":{"x":0.04327,"y":0.07373,"z":0.0729}},
+  ],
 };
+/** Must equal the client's ANIM_FADE_SECONDS: the freeze crossfade length. */
+export const FROZEN_SETTLE_SECONDS = 0.16;
+/** Physics key for a frozen body: the crossfade envelope first, then the held pose. */
+export function frozenBodyPhase(phase: string, frozenSeconds: number): string {
+  return phase === 'FROZEN' && frozenSeconds >= FROZEN_SETTLE_SECONDS ? 'FROZEN_HELD' : phase;
+}
 export function bodyPartsForPhase(phase = 'BREACH'): readonly BodyPart[] {
   return parts[phase === 'AIMING' ? 'GRABBING' : phase] ?? parts.BREACH;
 }

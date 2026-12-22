@@ -7,8 +7,13 @@ import { buildScoreboardHtml } from './hud/scoreboard';
 import type { TutorialPrompt } from './hud/tutorial';
 import * as THREE from 'three';
 import { formatDistance, placeDestination } from './hud/destination';
+import { inflateRect, placeHudHint, type HudRect } from './hud/hintPlacement';
 
 const IS_MOBILE = isTouchDevice();
+const CONTROL_SELECTOR = '#hud-help-toggle, .ob-session-launcher, .mob-btn, .mob-joystick-zone, .mob-power-track';
+const HINT_GAP = 8;
+const LAYOUT_REFRESH_SECONDS = 0.25;
+const RETICLE_SIZE = 46;
 
 export type GamePhase = 'LOBBY' | 'COUNTDOWN' | 'PLAYING' | 'ROUND_END';
 
@@ -98,6 +103,17 @@ export class HUD {
   private hitConfirmTeam: 0 | 1 = 0;
   private hitConfirmTimer = 0;
   private readonly markerPoint = new THREE.Vector3();
+  private guidanceOpacity = -1;
+  private tutorialKey = '';
+  private damageHtml = '';
+  private layoutKey = '';
+  private layoutAge = 0;
+  /** Buttons and joystick on screen, with a gap around each. Nothing may cover them. */
+  private controls: HTMLElement[] = [];
+  private controlRects: HudRect[] = [];
+  /** Score, cards and prompts: marker labels stay readable beside them. */
+  private hintRects: HudRect[] = [];
+  private readonly labelSizes = new Map<HTMLElement, { key: string; width: number; height: number }>();
   public onHelpToggle: (() => void) | null = null;
   public onIntroDismiss: (() => void) | null = null;
 
@@ -105,10 +121,6 @@ export class HUD {
     this.view = createHudView();
     this.view.root.classList.toggle('ob-hud-root--touch', IS_MOBILE);
     this.view.root.classList.toggle('ob-hud-root--arcade', arcadeMode);
-    if (arcadeMode) {
-      this.view.helpToggle.textContent = '?';
-      this.view.helpToggle.setAttribute('aria-label', 'Instructions');
-    }
     this.view.helpToggle.onclick = () => this.onHelpToggle?.();
     // H remains the keyboard shortcut; Space belongs to launch even on a focused launcher.
     const preventKeyboardToggle = (event: KeyboardEvent): void => {
@@ -147,9 +159,12 @@ export class HUD {
     pulseGate: boolean,
     guidanceOpacity = 1,
   ): void {
-    for (const el of [this.view.destination, this.view.cue, this.view.grab]) {
-      el.style.opacity = String(guidanceOpacity);
-      el.setAttribute('aria-hidden', String(guidanceOpacity === 0));
+    if (guidanceOpacity !== this.guidanceOpacity) {
+      this.guidanceOpacity = guidanceOpacity;
+      for (const el of [this.view.destination, this.view.cue, this.view.grab]) {
+        el.style.opacity = String(guidanceOpacity);
+        el.setAttribute('aria-hidden', String(guidanceOpacity === 0));
+      }
     }
     camera.updateMatrixWorld();
     this.view.destination.style.setProperty('--gate-color', goalName.startsWith('CYAN') ? '#aaffff' : '#ff9df1');
@@ -169,24 +184,44 @@ export class HUD {
     if (!target) return;
     this.markerPoint.copy(target).applyMatrix4(camera.matrixWorldInverse);
     const placement = placeDestination(this.markerPoint, innerWidth, innerHeight, camera.fov);
-    el.style.left = `${placement.x}px`;
-    el.style.top = `${placement.y}px`;
+    const bounds = screenBounds();
+    const half = RETICLE_SIZE / 2;
+    const wanted = { left: placement.x - half, top: placement.y - half, width: RETICLE_SIZE, height: RETICLE_SIZE };
+    const reticleAt = placeHudHint(wanted, bounds, this.controlRects) ?? wanted;
+    el.style.left = `${reticleAt.left + half}px`;
+    el.style.top = `${reticleAt.top + half}px`;
     el.classList.toggle('is-edge', placement.edge);
     el.classList.toggle('ob-cue-pulse', pulse);
     const reticle = el.querySelector<HTMLElement>('.ob-marker__reticle')!;
-    reticle.textContent = placement.edge ? '↑' : el === this.view.cue ? '⊙' : '◇';
+    setText(reticle, placement.edge ? '↑' : el === this.view.cue ? '⊙' : '◇');
     reticle.style.transform = placement.edge ? `rotate(${placement.angle}deg)` : '';
-    el.querySelector('span')!.textContent = name;
-    el.querySelector('b')!.textContent = formatDistance(position.distanceTo(target));
-    el.style.setProperty('--marker-label-shift', '0px');
-    if (this.view.tutorial.style.display !== 'block') return;
-    const label = el.querySelector<HTMLElement>('.ob-marker__label')!.getBoundingClientRect();
-    const card = this.view.tutorial.getBoundingClientRect();
-    if (label.left < card.right && label.right > card.left
-      && label.top < card.bottom && label.bottom > card.top) {
-      // Keep the name readable while the reticle stays on its world target.
-      el.style.setProperty('--marker-label-shift', `${card.bottom - label.top + 8}px`);
+    const distance = formatDistance(position.distanceTo(target));
+    setText(el.querySelector('span')!, name);
+    setText(el.querySelector('b')!, distance);
+
+    // Keep the name readable and off the controls; the reticle stays on its world target.
+    const label = el.querySelector<HTMLElement>('.ob-marker__label')!;
+    const size = this.labelSize(label, `${name}|${distance.length}|${innerWidth}`);
+    const labelWanted = {
+      left: reticleAt.left + half - size.width / 2,
+      top: el === this.view.cue ? reticleAt.top - 6 - size.height : reticleAt.top + RETICLE_SIZE,
+      width: size.width,
+      height: size.height,
+    };
+    const labelAt = placeHudHint(labelWanted, bounds, [...this.controlRects, ...this.hintRects, reticleAt]);
+    label.style.visibility = labelAt ? '' : 'hidden';
+    if (!labelAt) return;
+    label.style.translate = `${labelAt.left - labelWanted.left}px ${labelAt.top - labelWanted.top}px`;
+  }
+
+  /** Monospace: the size depends on the name and digit count. layoutHints clears the cache for font loads. */
+  private labelSize(label: HTMLElement, key: string): { width: number; height: number } {
+    let size = this.labelSizes.get(label);
+    if (size?.key !== key) {
+      size = { key, width: label.offsetWidth, height: label.offsetHeight };
+      this.labelSizes.set(label, size);
     }
+    return size;
   }
 
   public setVisible(visible: boolean): void {
@@ -223,6 +258,44 @@ export class HUD {
     this.view.help.classList.toggle("ob-help-visible", state.helpVisible);
     this.view.intro.style.display = state.introVisible && !state.helpVisible
       && (state.phase === 'COUNTDOWN' || state.phase === 'PLAYING') ? 'block' : 'none';
+    this.layoutHints(state.dt);
+  }
+
+  /** Move hint panels off the controls. Measures the DOM only when something visible changed,
+   * plus a slow refresh for fonts, safe areas and controls toggled elsewhere. */
+  private layoutHints(dt: number): void {
+    // Most useful first: when a tiny screen has no room left, the last ones hide.
+    const hints = [this.view.powerWrap, this.view.grab, this.view.tutorial, this.view.damage, this.view.intro];
+    const key = [innerWidth, innerHeight, this.view.grab.textContent, this.tutorialKey, this.damageHtml,
+      ...[...hints, ...this.controls].map(el => el.style.display)].join('|');
+    this.layoutAge += dt;
+    if (key === this.layoutKey && this.layoutAge < LAYOUT_REFRESH_SECONDS) return;
+    this.layoutKey = key;
+    this.layoutAge = 0;
+    this.labelSizes.clear();
+
+    this.controls = [...document.querySelectorAll<HTMLElement>(CONTROL_SELECTOR)];
+    const measure = (el: HTMLElement): HudRect[] => {
+      const rect = el.getBoundingClientRect();
+      return rect.width && rect.height ? [inflateRect(rect, HINT_GAP)] : [];
+    };
+    this.controlRects = this.controls.flatMap(measure);
+    this.hintRects = measure(this.view.scoreWrap);
+    const crosshair = measure(this.view.crosshair);
+    for (const el of hints) {
+      el.style.translate = '';
+      el.style.visibility = '';
+      const rect = el.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const taken = [...this.controlRects, ...this.hintRects];
+      const spot = placeHudHint(rect, screenBounds(), [...taken, ...crosshair]) ?? placeHudHint(rect, screenBounds(), taken);
+      if (!spot) {
+        el.style.visibility = 'hidden';
+        continue;
+      }
+      el.style.translate = `${spot.left - rect.left}px ${spot.top - rect.top}px`;
+      this.hintRects.push(inflateRect(spot, HINT_GAP));
+    }
   }
 
   private renderScore(
@@ -318,7 +391,7 @@ export class HUD {
     }
 
     el.style.display = show ? 'block' : 'none';
-    if (show) el.textContent = promptText;
+    if (show) setText(el, promptText);
   }
 
   private renderPowerBar(
@@ -365,9 +438,12 @@ export class HUD {
     }
 
     this.view.damage.style.display = parts.length > 0 ? "flex" : "none";
-    this.view.damage.innerHTML = parts
+    const html = parts
       .map((part) => `<span class="ob-damage-pill ob-damage-pill--${part.tone}">${part.label}</span>`)
       .join("");
+    if (html === this.damageHtml) return;
+    this.damageHtml = html;
+    this.view.damage.innerHTML = html;
   }
 
   private renderScoreboard(
@@ -392,6 +468,9 @@ export class HUD {
     team: 0 | 1,
   ): void {
     const show = prompt !== null && (phase === "COUNTDOWN" || phase === "PLAYING");
+    const key = show && prompt ? `${team}|${prompt.progress}|${prompt.title}|${prompt.body}|${prompt.completed.join()}` : `hidden|${prompt?.body ?? ''}`;
+    if (key === this.tutorialKey) return;
+    this.tutorialKey = key;
     this.view.root.dataset.cue = show ? prompt?.cue ?? '' : '';
     this.view.tutorialBody.textContent = prompt?.body ?? 'Float through the enemy gate or freeze every enemy to score.';
     this.view.tutorial.style.display = show ? "block" : "none";
@@ -409,4 +488,13 @@ export class HUD {
       el.setAttribute('aria-label', `${['Grab', 'Launch', 'Fire', 'Breach'][i]}: ${prompt.completed[i] ? 'done' : 'pending'}`);
     }
   }
+}
+
+/** Usable screen area for hints, with a small margin. */
+function screenBounds(): HudRect {
+  return { left: HINT_GAP, top: HINT_GAP, width: innerWidth - HINT_GAP * 2, height: innerHeight - HINT_GAP * 2 };
+}
+
+function setText(el: HTMLElement, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
 }

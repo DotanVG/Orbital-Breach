@@ -17,8 +17,11 @@ export const HANGING_BODY: BodyCollider = {"center":{"x":0.02575,"y":-0.47792,"z
 // Freeze crossfades can start upright, hanging or anywhere in the swim cycle.
 // Their union cannot fit each individual pose tightly; preserve non-penetration.
 export const FROZEN_BODY: BodyCollider = { center: { x: 0.0035, y: -0.414, z: 0.2015 }, half: { x: 0.3335, y: 0.359, z: 0.3605 } };
+// The held death pose after that crossfade (DOT-124).
+export const FROZEN_HELD_BODY: BodyCollider = { center: { x: 0.00913, y: -0.36062, z: 0.32569 }, half: { x: 0.1478, y: 0.28017, z: 0.15366 } };
 export function bodyColliderForPhase(phase = 'BREACH'): BodyCollider {
   if (phase === 'FROZEN') return FROZEN_BODY;
+  if (phase === 'FROZEN_HELD') return FROZEN_HELD_BODY;
   return phase === 'GRABBING' || phase === 'AIMING' ? HANGING_BODY
     : phase === 'FLOATING' ? FLOATING_BODY : STANDING_BODY;
 }

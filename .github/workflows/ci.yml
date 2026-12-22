@@ -78,3 +78,27 @@ jobs:
 
       - name: Page-load smoke (desktop and iPhone landscape)
         run: npm run test:page-load
+
+      - name: Victory dance and help icon (desktop and phone sizes)
+        run: npm run test:victory-help -- --out qa-victory-help
+
+      - name: Hints never cover controls (nine phone, tablet and desktop sizes)
+        run: npm run test:touch-overlap -- --out qa-touch-overlap
+
+      - name: Upload touch overlap screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-touch-overlap
+          path: qa-touch-overlap
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload victory/help screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-victory-help
+          path: qa-victory-help
+          if-no-files-found: ignore
+          retention-days: 14
