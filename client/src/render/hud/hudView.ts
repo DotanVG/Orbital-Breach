@@ -876,7 +876,7 @@ const HUD_CSS = `
   }
   .ob-marker--gate { color: var(--gate-color, #ff9df1); }
   .ob-marker__reticle { width: 46px; height: 46px; margin: auto; font: 38px/46px monospace; }
-  .ob-marker__label { display: inline-flex; gap: 10px; padding: 4px 8px; border: 1px solid currentColor; border-radius: 5px; background: rgba(7,10,18,.94); transform: translateY(var(--marker-label-shift, 0px)); }
+  .ob-marker__label { display: inline-flex; gap: 10px; padding: 4px 8px; border: 1px solid currentColor; border-radius: 5px; background: rgba(7,10,18,.94); position: absolute; top: 100%; left: 50%; width: max-content; max-width: 200px; transform: translateX(-50%); }
   .ob-marker__label b { color: #fff; white-space: nowrap; }
   .ob-hud-root--arcade .ob-marker__label { display: none; }
   .ob-hud-root--arcade .ob-score-cluster { top: 10px; gap: 4px; }
@@ -898,7 +898,7 @@ const HUD_CSS = `
   }
   .ob-hud-root--arcade .ob-help-toggle { top: 10px; left: 10px; font-size: 18px; }
   .ob-arcade .ob-session-launcher { top: 10px; right: 10px; }
-  .ob-marker--grab .ob-marker__label { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translate(-50%, var(--marker-label-shift, 0px)); white-space: nowrap; }
+  .ob-marker--grab .ob-marker__label { top: auto; bottom: calc(100% + 6px); white-space: nowrap; }
   .ob-marker.is-edge .ob-marker__reticle { font-size: 25px; }
   .ob-cue-pulse .ob-marker__reticle,
   .ob-hud-root--touch[data-cue="grab"] ~ .mob-overlay .mob-btn-grab,
@@ -923,6 +923,36 @@ const HUD_CSS = `
   @media (max-height: 500px) {
     .ob-tutorial { top: 70px; padding: 8px 12px; }
     .ob-intro { top: auto; bottom: 12px; }
+  }
+  /* Touch: start hints in the free space around the thumbs (sizes in mobileControls.ts).
+     HUD.layoutHints then moves anything that still touches a control. */
+  .ob-hud-root--touch .ob-prompt {
+    left: auto;
+    right: 122px; /* beside LAUNCH, above GRAB */
+    bottom: calc(126px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    width: max-content;
+    max-width: min(270px, calc(100vw - 170px));
+    border-radius: 18px;
+  }
+  .ob-hud-root--touch .ob-damage-panel {
+    left: auto;
+    right: 12px;
+    top: 118px;
+    bottom: auto;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: max-content;
+    padding: 6px;
+  }
+  .ob-hud-root--touch .ob-damage-pill { min-height: 24px; padding: 3px 8px; font-size: 10px; }
+  @media (orientation: landscape) {
+    .ob-hud-root--touch .ob-prompt { right: 202px; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); max-width: min(270px, calc(100vw - 260px)); }
+    .ob-hud-root--touch .ob-intro { max-width: max(170px, calc(100vw - 410px)); }
+  }
+  @media (max-height: 380px) {
+    .ob-hud-root--touch .ob-flight-progress { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .ob-cue-pulse .ob-marker__reticle,

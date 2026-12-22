@@ -26,6 +26,10 @@ npm run test:page-load
 # (five desktop/phone viewports; headless Chromium; --out also saves PNGs + a JSON report)
 npm run test:victory-help -- --out <qa-folder>
 
+# Hints, cards and gate/rail markers never cover a touch control or menu button
+# (nine phone/tablet/desktop sizes, camera swept all the way round; --out saves PNGs + a report)
+npm run test:touch-overlap -- --out <qa-folder>
+
 # TypeScript typecheck (run before any commit)
 cd client && node_modules/.bin/tsc --noEmit
 cd server && node_modules/.bin/tsc --noEmit

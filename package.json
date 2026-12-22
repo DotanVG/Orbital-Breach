@@ -6,6 +6,7 @@
     "test:watch": "vitest",
     "test:page-load": "node scripts/qa/page-load.mjs",
     "test:victory-help": "node scripts/qa/victory-help.mjs",
+    "test:touch-overlap": "node scripts/qa/touch-overlap.mjs",
     "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\""
   },
   "devDependencies": {
