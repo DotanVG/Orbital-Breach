@@ -12,6 +12,7 @@ import {
   generateSpawnPositions,
   maxLaunchPower,
   resolveActorCollisions,
+  type BarGrabPoint,
 } from "../../../shared/player-logic";
 import { quaternionFromYawPitchRoll } from "../../../shared/hitZoneColliders";
 import type { EnemyPlayerInfo, FullPlayerInfo, PlayerPhase, DamageState } from "../../../shared/schema";
@@ -671,8 +672,7 @@ export class LocalMatch {
           bot.phase = "FLOATING";
           return;
         }
-        bot.phys.vel.set(0, 0, 0);
-        bot.phys.pos.copy(bot.grabbedBarPos).sub(BAR_GRIP_LOCAL.clone().applyQuaternion(toThreeQuaternion(botOrientation(bot))));
+        lockBotToBar(bot, bot.grabbedBarPos);
         if (command.aimHeld) {
           bot.phase = "AIMING";
           bot.launchPower = 0;
@@ -683,8 +683,7 @@ export class LocalMatch {
           bot.phase = "FLOATING";
           return;
         }
-        bot.phys.vel.set(0, 0, 0);
-        bot.phys.pos.copy(bot.grabbedBarPos).sub(BAR_GRIP_LOCAL.clone().applyQuaternion(toThreeQuaternion(botOrientation(bot))));
+        lockBotToBar(bot, bot.grabbedBarPos);
         bot.launchPower = Math.min(
           maxLaunchPower(bot.damage),
           bot.launchPower + (maxLaunchPower(bot.damage) * dt) / bot.brain.getLaunchChargeSeconds(),
@@ -720,8 +719,7 @@ export class LocalMatch {
       case "GRABBING":
       case "AIMING":
         if (bot.grabbedBarPos) {
-          bot.phys.vel.set(0, 0, 0);
-          bot.phys.pos.copy(bot.grabbedBarPos).sub(BAR_GRIP_LOCAL.clone().applyQuaternion(toThreeQuaternion(botOrientation(bot))));
+          lockBotToBar(bot, bot.grabbedBarPos);
         } else {
           bot.phase = "FLOATING";
         }
@@ -760,9 +758,8 @@ export class LocalMatch {
     if (command.grab && !bot.damage.leftArm && arena.isGoalDoorOpen(bot.currentBreachTeam)) {
       const nearest = query.getNearestBar(toVec3(bot.phys.pos), GRAB_RADIUS);
       if (nearest) {
-        bot.grabbedBarPos = toThree(nearest.pos);
-        bot.grabbedBarDirection = nearest.normal ? toThree(nearest.normal) : new THREE.Vector3(1,0,0);
-        bot.phase = "GRABBING";
+        grabBar(bot, nearest);
+        return;
       }
     }
 
@@ -789,9 +786,7 @@ export class LocalMatch {
     if (command.grab && !bot.damage.leftArm && command.targetBar) {
       const nearest = query.getNearestBar(toVec3(bot.phys.pos), GRAB_RADIUS);
       if (nearest) {
-        bot.grabbedBarPos = toThree(nearest.pos);
-        bot.grabbedBarDirection = nearest.normal ? toThree(nearest.normal) : new THREE.Vector3(1,0,0);
-        bot.phase = "GRABBING";
+        grabBar(bot, nearest);
       }
     }
   }
@@ -926,6 +921,20 @@ function isAnchored(phase: PlayerPhase): boolean {
 function isOnBreachGround(bot: BotState, centerY: number): boolean {
   const floorY = breachFloorAnchorY(centerY);
   return bot.phys.pos.y <= floorY + 0.08;
+}
+
+function lockBotToBar(bot: BotState, barPos: THREE.Vector3): void {
+  bot.phys.vel.set(0, 0, 0);
+  bot.phys.pos.copy(barPos).sub(BAR_GRIP_LOCAL.clone().applyQuaternion(toThreeQuaternion(botOrientation(bot))));
+}
+
+/** Move onto the rail in the same frame, like LocalPlayer.grabBar. The hanging pose at the old
+ * floating spot can clip the obstacle, and the obstruction check would then cancel a legal grab. */
+function grabBar(bot: BotState, bar: BarGrabPoint): void {
+  bot.grabbedBarPos = toThree(bar.pos);
+  bot.grabbedBarDirection = bar.normal ? toThree(bar.normal) : new THREE.Vector3(1,0,0);
+  bot.phase = "GRABBING";
+  lockBotToBar(bot, bot.grabbedBarPos);
 }
 
 function launchBot(bot: BotState, arena: Arena): void {
