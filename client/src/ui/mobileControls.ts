@@ -53,7 +53,7 @@ const CSS = `
     left: 24px;
     bottom: calc(48px + env(safe-area-inset-bottom, 0px));
     width: 14px;
-    height: 180px;
+    height: min(180px, calc(100vh - 218px)); /* short landscape: stay below the tutorial card */
     background: rgba(0, 0, 0, 0.5);
     border: 1px solid rgba(0, 255, 255, 0.4);
     border-radius: 7px;

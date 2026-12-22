@@ -101,8 +101,11 @@ export function computeNearBar(ctx: GameTickContext): boolean {
   return nearBar;
 }
 
+let reducedMotion: MediaQueryList | undefined;
+
 /** One onboarding path for solo and online; reads existing state without changing play. */
 export function updateOnboarding(ctx: GameTickContext, inRound: boolean, dt: number) {
+  reducedMotion ??= window.matchMedia('(prefers-reduced-motion: reduce)'); // live object; .matches stays current
   const prompt = ctx.tutorial.update({
     currentBreachTeam: ctx.player.currentBreachTeam,
     frozen: ctx.player.damage.frozen,
@@ -129,7 +132,7 @@ export function updateOnboarding(ctx: GameTickContext, inRound: boolean, dt: num
     grab,
     ctx.mobile ? 'RAIL · GRAB' : 'RAIL · E',
     prompt?.cue === 'breach',
-    ctx.tutorial.updateGuidance(dt, inRound, window.matchMedia('(prefers-reduced-motion: reduce)').matches),
+    ctx.tutorial.updateGuidance(dt, inRound, reducedMotion.matches),
   );
   return prompt;
 }

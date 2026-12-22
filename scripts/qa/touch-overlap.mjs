@@ -21,12 +21,13 @@ if (out) await mkdir(out, { recursive: true });
 const viewports = [[360, 640], [320, 568], [390, 500], [390, 844], [844, 390], [740, 360], [568, 320], [768, 1024], [1366, 768]];
 const HURT = { frozen: false, leftArm: false, rightArm: true, leftLeg: true, rightLeg: true };
 const FINE = { frozen: false, leftArm: false, rightArm: false, leftLeg: false, rightLeg: false };
+// Aiming and hurt show the same controls as launch-hint, so the marker sweep runs once for the three.
 const scenes = [
   { name: 'breach-room', phase: 'BREACH', completed: [false, false, false, false], intro: 5 },
   { name: 'near-rail', phase: 'FLOATING', completed: [false, false, false, false], intro: 5 },
   { name: 'launch-hint', phase: 'GRABBING', completed: [true, false, false, false], intro: 0, required: ['hud-grab', 'hud-tutorial'] },
-  { name: 'aiming', phase: 'AIMING', completed: [true, false, false, false], intro: 0, required: ['hud-tutorial'] },
-  { name: 'hurt-launch', phase: 'GRABBING', completed: [true, false, false, false], intro: 0, damage: HURT, required: ['hud-grab', 'hud-damage'] },
+  { name: 'aiming', phase: 'AIMING', completed: [true, false, false, false], intro: 0, sweep: false, required: ['hud-tutorial'] },
+  { name: 'hurt-launch', phase: 'GRABBING', completed: [true, false, false, false], intro: 0, damage: HURT, sweep: false, required: ['hud-grab', 'hud-damage'] },
 ];
 const rows = [];
 let vite;
@@ -46,13 +47,20 @@ function installOverlapCheck() {
     const s = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.opacity !== '0';
   };
+  // Edge arrows rotate; the corners of a rotated box are empty, so compare the unrotated 46px box.
+  const box = el => {
+    const r = el.getBoundingClientRect();
+    if (!el.matches('.ob-marker__reticle')) return r;
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    return { left: x - 23, right: x + 23, top: y - 23, bottom: y + 23 };
+  };
   const name = el => el.id || `${el.closest('.ob-marker')?.id ?? ''} ${el.className}`.trim();
   window.__qaVisible = id => visible(document.getElementById(id));
   window.__qaOverlaps = (hintSelector) => {
     const failures = [];
     const controls = [...document.querySelectorAll('.mob-btn, .mob-joystick-zone, .mob-power-track, .ob-session-launcher, #hud-help-toggle')].filter(visible);
     for (const hint of [...document.querySelectorAll(hintSelector)].filter(visible)) {
-      const a = hint.getBoundingClientRect();
+      const a = box(hint);
       if (a.left < -0.5 || a.top < -0.5 || a.right > innerWidth + 0.5 || a.bottom > innerHeight + 0.5) failures.push(`${name(hint)} leaves the screen`);
       for (const control of controls) {
         const b = control.getBoundingClientRect();
@@ -144,7 +152,7 @@ try {
         await waitForFrames(page, 3);
         const missing = await page.evaluate(ids => ids.filter(id => !window.__qaVisible(id)), scene.required ?? []);
         const fixed = await page.evaluate(() => window.__qaOverlaps('#hud-tutorial, #hud-intro, #hud-grab, #hud-power-wrap, #hud-damage'));
-        const sweep = await page.evaluate(sweepMarkers);
+        const sweep = scene.sweep === false ? { samples: 0, failures: [] } : await page.evaluate(sweepMarkers);
         await waitForFrames(page, 2);
         row.checks.push({ scene: scene.name, missing, fixed, sweep });
         row.failures.push(...[...missing.map(id => `${id} is not visible`), ...fixed, ...sweep.failures].map(text => `${scene.name}: ${text}`));
