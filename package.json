@@ -13,7 +13,7 @@
     "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^10.1.0",
-    "playwright": "1.66.0",
+    "playwright": "1.66.1",
     "vitest": "^5.1.2"
   }
 }
