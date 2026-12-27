@@ -105,10 +105,6 @@ export class HUD {
     this.view = createHudView();
     this.view.root.classList.toggle('ob-hud-root--touch', IS_MOBILE);
     this.view.root.classList.toggle('ob-hud-root--arcade', arcadeMode);
-    if (arcadeMode) {
-      this.view.helpToggle.textContent = '?';
-      this.view.helpToggle.setAttribute('aria-label', 'Instructions');
-    }
     this.view.helpToggle.onclick = () => this.onHelpToggle?.();
     // H remains the keyboard shortcut; Space belongs to launch even on a focused launcher.
     const preventKeyboardToggle = (event: KeyboardEvent): void => {

@@ -122,6 +122,8 @@ interface BotState {
   phys: PhysicsState;
   breachEntryCarry: THREE.Vector3;
   breachEntryCarryTimer: number;
+  /** Time since this bot froze; picks the held-pose collider after the crossfade. */
+  frozenSeconds: number;
   rot: { yaw: number; pitch: number };
   team: 0 | 1;
 }
@@ -844,6 +846,7 @@ function createBotState(scene: THREE.Scene, id: string, name: string, team: 0 | 
     phys: { pos: new THREE.Vector3(), vel: new THREE.Vector3() },
     breachEntryCarry: new THREE.Vector3(),
     breachEntryCarryTimer: 0,
+    frozenSeconds: 0,
     rot: { yaw: 0, pitch: 0 },
     team,
   };
@@ -894,6 +897,7 @@ function promoteBotToFullFreeze(bot: BotState): true {
     bot.damage.frozen = true;
     bot.deaths += 1;
   }
+  if (bot.phase !== "FROZEN") bot.frozenSeconds = 0;
   bot.phase = "FROZEN";
   bot.grabbedBarPos = null;
   return true;
@@ -910,7 +914,9 @@ function integrateFloating(bot: BotState, arena: Arena, dt = 0): void {
  * FLOATING branch (see integrateFloating + returnBotToOwnBreach).
  */
 function integrateFrozenDrift(bot: BotState, arena: Arena, dt = 0): void {
-  arena.advancePlayer(bot.phys,dt,botOrientation(bot),bot.phase);
+  // Count after the step: the avatar's crossfade may start a frame after the freeze.
+  arena.advancePlayer(bot.phys,dt,botOrientation(bot),bot.phase,bot.frozenSeconds);
+  bot.frozenSeconds += dt;
 }
 
 function isAnchored(phase: PlayerPhase): boolean {

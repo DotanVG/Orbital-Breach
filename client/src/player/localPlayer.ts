@@ -24,6 +24,7 @@ import { breachRoomFloorY, computeBreachSpawnPosition } from './playerSpawn';
 import {
   ANIM_DEATH,
   ANIM_FADE_SECONDS,
+  frozenAnimationDt,
   ANIM_FLOAT,
   ANIM_IDLE_HOLD,
   ANIM_JUMP,
@@ -235,7 +236,7 @@ export class LocalPlayer {
     // Frozen bodies bounce off every arena wall — fully-frozen players cannot
     // breach. Limb-damaged (but not frozen) allies unfreeze their limbs by
     // drifting home via the FLOATING branch of updateFloating.
-    arena.advancePlayer(this.phys,dt,this.visualQuaternion,this.phase);
+    arena.advancePlayer(this.phys,dt,this.visualQuaternion,this.phase,this.frozenHoldTimer);
   }
 
   private updateBreach(
@@ -450,17 +451,17 @@ export class LocalPlayer {
 
     this.animation.setTargetAnimation(nextAnimation);
 
-    // Freeze the rig while the player is frozen: let the ANIM_DEATH crossfade
-    // complete, then tick mixers with dt=0 so the death clip doesn't loop and
-    // the alien holds the death pose.
+    // Freeze the rig while the player is frozen: land the ANIM_DEATH crossfade
+    // exactly on its end, then tick mixers with dt=0 so the death clip doesn't
+    // loop and the alien holds one fixed death pose (FROZEN_HELD collider).
+    const frozenBefore = this.frozenHoldTimer;
     if (this.phase === 'FROZEN') {
       this.frozenHoldTimer += dt;
     } else {
       this.frozenHoldTimer = 0;
     }
-    const holdFrozenPose = this.phase === 'FROZEN' && this.frozenHoldTimer > ANIM_FADE_SECONDS;
-    const animationDt = holdFrozenPose
-      ? 0
+    const animationDt = this.phase === 'FROZEN'
+      ? frozenAnimationDt(frozenBefore, dt)
       : nextAnimation === ANIM_JUMP
         ? dt * BREACH_JUMP_TAKEOFF_SPEED
         : dt;

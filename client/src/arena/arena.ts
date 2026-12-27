@@ -9,6 +9,7 @@ import {
 } from '../../../shared/constants';
 import { type PhysicsState } from '../physics';
 import { advanceBodyWorld, bodyClearsDiamond } from '../../../shared/bodyCollider';
+import { frozenBodyPhase } from '../../../shared/bodyParts';
 import type { QuaternionLike } from '../../../shared/hitZoneColliders';
 import { GoalPlane, type GoalDef } from './goal';
 import { BarObject } from './bar';
@@ -242,7 +243,8 @@ export class Arena {
     for (const bar of this.barObjects) bar.setGrabTipVisible(visible);
   }
 
-  public advancePlayer(state: PhysicsState, dt: number, orientation: QuaternionLike, phase: string): void {
+  /** `frozenSeconds`: time since the freeze started, so a held death pose gets its tight collider. */
+  public advancePlayer(state: PhysicsState, dt: number, orientation: QuaternionLike, phase: string, frozenSeconds = 0): void {
     const axis=this.getBreachOpenAxis(0);
     const positiveTeam=this.getBreachOpenSign(0) === -1 ? 0 : 1;
     const faces={positive:this.isGoalDoorOpen(positiveTeam),negative:this.isGoalDoorOpen(positiveTeam === 0 ? 1 : 0)};
@@ -251,7 +253,7 @@ export class Arena {
     const boxes = phase === 'GRABBING' || phase === 'AIMING'
       ? this.playerCollisionBoxes.filter((_, i) => !bodyClearsDiamond(state.pos, orientation, phase, this.physicsBoxes[i]))
       : this.playerCollisionBoxes;
-    advanceBodyWorld(state,dt,orientation,phase,boxes,phase === 'FROZEN' ? undefined : axis,faces);
+    advanceBodyWorld(state,dt,orientation,frozenBodyPhase(phase,frozenSeconds),boxes,phase === 'FROZEN' ? undefined : axis,faces);
   }
 
   public bounceObstacles(state: PhysicsState, orientation?: QuaternionLike, phase = 'BREACH'): void {

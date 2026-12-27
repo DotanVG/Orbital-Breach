@@ -10,7 +10,7 @@ const danceEuler = new THREE.Euler();
 
 const victoryBasePoses = new WeakMap<AnimatedRig, Partial<Record<PoseBoneName, THREE.Quaternion>>>();
 
-export function applyVictoryDancePose(rigs: AnimatedRig[], elapsed: number): void {
+export function applyVictoryDancePose(rigs: AnimatedRig[], elapsed: number, held = false): void {
   const sway = Math.sin(elapsed * DANCE_SWAY_SPEED);
   const bounce = 0.5 + 0.5 * Math.sin(elapsed * DANCE_BOUNCE_SPEED);
   const twist = Math.sin(elapsed * DANCE_TWIST_SPEED);
@@ -19,15 +19,18 @@ export function applyVictoryDancePose(rigs: AnimatedRig[], elapsed: number): voi
   for (const rig of rigs) {
     const basePose = getVictoryBasePose(rig);
 
-    rotateBone(rig, basePose, 'Hips', 0, 0.28 * sway, 0.06 * twist);
-    rotateBone(rig, basePose, 'Torso', 0.12 + 0.1 * bounce, 0, 0.1 * sway);
-    rotateBone(rig, basePose, 'Abdomen', 0.08 * bounce, 0.08 * sway, 0);
-    rotateBone(rig, basePose, 'Neck', -0.08 * sway, 0.12 * sway, 0);
+    // Keep the solved left hand and its torso chain fixed on the rail while the free limbs dance.
+    if (!held) {
+      rotateBone(rig, basePose, 'Hips', 0, 0.28 * sway, 0.06 * twist);
+      rotateBone(rig, basePose, 'Torso', 0.12 + 0.1 * bounce, 0, 0.1 * sway);
+      rotateBone(rig, basePose, 'Abdomen', 0.08 * bounce, 0.08 * sway, 0);
+      rotateBone(rig, basePose, 'Neck', -0.08 * sway, 0.12 * sway, 0);
 
-    rotateBone(rig, basePose, 'ShoulderL', 0.95, 0.08 * armWave, -0.36);
-    rotateBone(rig, basePose, 'UpperArmL', 1.05, 0.2 + 0.28 * armWave, -0.48);
-    rotateBone(rig, basePose, 'LowerArmL', 0.5, -0.12 + 0.18 * armWave, -0.2);
-    rotateBone(rig, basePose, 'PalmL', 0.08 * bounce, 0.18 * armWave, -0.1);
+      rotateBone(rig, basePose, 'ShoulderL', 0.95, 0.08 * armWave, -0.36);
+      rotateBone(rig, basePose, 'UpperArmL', 1.05, 0.2 + 0.28 * armWave, -0.48);
+      rotateBone(rig, basePose, 'LowerArmL', 0.5, -0.12 + 0.18 * armWave, -0.2);
+      rotateBone(rig, basePose, 'PalmL', 0.08 * bounce, 0.18 * armWave, -0.1);
+    }
 
     rotateBone(rig, basePose, 'ShoulderR', 0.55 - 0.18 * sway, 0, 0.3 + 0.08 * bounce);
     rotateBone(rig, basePose, 'UpperArmR', 0.65 - 0.22 * sway, -0.18, 0.5 + 0.08 * bounce);
