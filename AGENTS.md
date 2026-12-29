@@ -16,9 +16,9 @@ The root `package.json` (vitest harness) is gitignored; `.claude/hooks/session-s
 ## Branching
 
 - `feature/<kebab-name>` â†’ PR into `staging` (squash OK). Never push features to `main`.
-- `staging` â†’ `main` only by CLI fast-forward, never by PR:
-  `git fetch origin && git checkout main && git merge --ff-only origin/staging && git push origin main`
-- Hotfix on `main` â†’ merge `origin/main` back into `staging`. After any sync, `main` and `staging` point to the same SHA.
+- Promote from staging only after verification and explicit approval. Follow [the release flow](docs/CI-CD.md#release-promotion).
+- A full-staging fast-forward is allowed only when the entire staged scope is approved; otherwise promote only the tested subset.
+- Back-sync verified production changes missing from staging without removing staging-only work.
 - `main` must always be playable.
 
 ## Before every commit
