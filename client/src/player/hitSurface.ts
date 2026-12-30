@@ -115,7 +115,9 @@ function transformEnvelope(node: Object3D): TransformEnvelope {
 const owners=new WeakMap<SkinnedMesh,object>();
 const bindPoint=new Vector3(),bonePoint=new Vector3();
 
-/** Preserve Three.js's double-precision operation order (not GPU Float32 matrices). */
+/** Preserve Three.js r188 applyBoneTransform order: bind, then bone inverse,
+ * then bone world, then bind inverse. Combined boneWorld*boneInverse matrices
+ * (r187) diverge in the last bits and break exact native vertex parity. */
 function skinHitVertex(mesh: SkinnedMesh, palette: Palette, index: number, point: Vector3): Vector3 {
   const attributes=mesh.geometry.attributes;
   bindPoint.fromBufferAttribute(attributes.position,index).applyMatrix4(mesh.bindMatrix);
@@ -124,7 +126,7 @@ function skinHitVertex(mesh: SkinnedMesh, palette: Palette, index: number, point
     const weight=attributes.skinWeight.getComponent(index,slot);
     if(weight!==0) {
       const bone=attributes.skinIndex.getComponent(index,slot);palette.prepareSkin(bone);
-      point.addScaledVector(bonePoint.copy(bindPoint).applyMatrix4(palette.skin[bone]),weight);
+      point.addScaledVector(bonePoint.copy(bindPoint).applyMatrix4(mesh.skeleton.boneInverses[bone]).applyMatrix4(mesh.skeleton.bones[bone].matrixWorld),weight);
     }
   }
   return point.applyMatrix4(mesh.bindMatrixInverse);
