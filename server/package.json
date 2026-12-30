@@ -11,7 +11,7 @@
     "start": "node dist/server/src/index.js"
   },
   "dependencies": {
-    "@colyseus/core": "^0.18.30",
+    "@colyseus/core": "^0.18.31",
     "@colyseus/schema": "^5.0.53",
     "@colyseus/ws-transport": "^0.18.5",
     "@types/express": "^5.0.0",
