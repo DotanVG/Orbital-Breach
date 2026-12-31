@@ -253,3 +253,16 @@ test('compact CSS positions the pill at the bottom-left, 28px tall', () => {
   assert.match(css, /\.dvc-pill\{[^}]*bottom:max\(8px,env\(safe-area-inset-bottom\)\)/);
   assert.match(css, /\.dvc-pill\{[^}]*height:28px/);
 });
+
+test('revoking before idle cancels GA and allows a later grant', () => {
+  const t = load();
+  let idle;
+  t.win.requestIdleCallback = fn => { idle = fn; };
+  t.win.dvConsent.accept();
+  t.win.dvConsent.decline();
+  idle();
+  assert.equal(t.gaScripts().length, 0);
+  t.win.dvConsent.accept();
+  idle();
+  assert.equal(t.gaScripts().length, 1);
+});

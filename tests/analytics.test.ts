@@ -26,6 +26,7 @@ function installBrowserGlobals(options?: {
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: {
+      dvConsent: { get: () => "granted" },
       innerWidth: width,
       innerHeight: height,
       location: {
@@ -67,6 +68,19 @@ describe("analytics", () => {
     consoleInfoSpy.mockRestore();
     restoreBrowserGlobals();
     vi.resetModules();
+  });
+
+  it("drops unconsented events and leaves the first granted visit available", async () => {
+    installBrowserGlobals();
+    const { track, trackLandingVisitOnce } = await import("../client/src/analytics/analytics");
+    delete window.dvConsent;
+    trackLandingVisitOnce();
+    window.dvConsent = { get: () => "denied", onChange: vi.fn() };
+    track("blocked");
+    expect(consoleInfoSpy).not.toHaveBeenCalled();
+    window.dvConsent.get = () => "granted";
+    trackLandingVisitOnce();
+    expect(consoleInfoSpy).toHaveBeenCalledTimes(1);
   });
 
   it("tracks landing_visit once per page load with landing source fields", async () => {
