@@ -11,7 +11,10 @@ const { cursor, construct, start, reload, wakeBackend, boot, order } = vi.hoiste
 }));
 vi.mock('../client/node_modules/@vercel/analytics/dist/index.mjs', () => ({ inject: vi.fn() }));
 vi.mock('../client/node_modules/@vercel/speed-insights/dist/index.mjs', () => ({ injectSpeedInsights: vi.fn() }));
-vi.mock('../client/src/analytics/analytics', () => ({ trackLandingVisitOnce: vi.fn() }));
+vi.mock('../client/src/analytics/analytics', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../client/src/analytics/analytics')>(),
+  trackLandingVisitOnce: vi.fn(),
+}));
 vi.mock('../client/src/ui/globalCursor', () => ({ initGlobalCursor: () => cursor }));
 vi.mock('../client/src/net/wakeBackend', () => ({ wakeBackend }));
 vi.mock('../client/src/app', () => ({
