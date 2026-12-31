@@ -1,14 +1,24 @@
 import { inject } from "@vercel/analytics";
 import { injectSpeedInsights } from "@vercel/speed-insights";
-import { trackLandingVisitOnce } from "./analytics/analytics";
+import { hasAnalyticsConsent, trackLandingVisitOnce } from "./analytics/analytics";
 import { App } from "./app";
 import { isArcadeMode } from "./embed";
 import { wakeBackend } from "./net/wakeBackend";
 import { initGlobalCursor } from "./ui/globalCursor";
 
-inject({ mode: import.meta.env.DEV ? "development" : "production" });
-injectSpeedInsights();
-trackLandingVisitOnce();
+let analyticsStarted = false;
+function startAnalytics(): void {
+  if (analyticsStarted || !hasAnalyticsConsent()) return;
+  analyticsStarted = true;
+  const beforeSend = <T>(event: T) => hasAnalyticsConsent() ? event : null;
+  inject({ mode: import.meta.env.DEV ? "development" : "production", beforeSend });
+  injectSpeedInsights({ beforeSend });
+  trackLandingVisitOnce();
+}
+
+window.dvConsent?.onChange(startAnalytics);
+startAnalytics();
+
 if (!isArcadeMode()) wakeBackend();
 
 const cursor = initGlobalCursor();
