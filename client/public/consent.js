@@ -76,6 +76,10 @@
     if (requested) return;
     requested = true;
     whenIdle(function () {
+      if (state !== 'granted') {
+        requested = false;
+        return;
+      }
       var s = d.createElement('script');
       s.async = true;
       s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId);
@@ -245,7 +249,8 @@
     bar.setAttribute('lang', he ? 'he' : 'en');
     bar.dir = he ? 'rtl' : 'ltr';
     bar.setAttribute('data-dv-consent', VERSION);
-    var p = el('p', '', (state ? T.now[state] + ' ' : '') + T.text + ' ');
+    var disclosure = cfg.disclosure && cfg.disclosure[he ? 'he' : 'en'];
+    var p = el('p', '', (state ? T.now[state] + ' ' : '') + (disclosure || T.text) + ' ');
     p.appendChild(privacyLink());
     var actions = el('div', 'dvc-actions');
     var acc = el('button', 'dvc-btn', T.accept);

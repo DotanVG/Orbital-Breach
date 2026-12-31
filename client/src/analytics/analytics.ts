@@ -7,6 +7,10 @@ type Orientation = "landscape" | "portrait";
 
 declare global {
   interface Window {
+    dvConsent?: {
+      get(): "granted" | "denied" | null;
+      onChange(listener: () => void): void;
+    };
     __orbitalBreachLandingVisitTracked?: boolean;
   }
 }
@@ -82,8 +86,12 @@ function getLandingVisitProperties(): AnalyticsProperties {
   };
 }
 
+export function hasAnalyticsConsent(): boolean {
+  return typeof window !== "undefined" && window.dvConsent?.get() === "granted";
+}
+
 export function track(eventName: string, properties?: AnalyticsProperties): void {
-  if (typeof window === "undefined") return;
+  if (!hasAnalyticsConsent()) return;
 
   if (import.meta.env.DEV) {
     console.info(`[analytics] ${eventName}`, properties ?? {});
@@ -99,7 +107,7 @@ export function track(eventName: string, properties?: AnalyticsProperties): void
 }
 
 export function trackLandingVisitOnce(): void {
-  if (typeof window === "undefined" || window.__orbitalBreachLandingVisitTracked) return;
+  if (!hasAnalyticsConsent() || window.__orbitalBreachLandingVisitTracked) return;
 
   window.__orbitalBreachLandingVisitTracked = true;
   track("landing_visit", getLandingVisitProperties());
