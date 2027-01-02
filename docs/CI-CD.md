@@ -37,3 +37,9 @@ Local CI smoke verifies the client, not the live multiplayer backend.
 - [`package.json`](https://github.com/DotanVG/Orbital-Breach/blob/staging/package.json)
 - [`vercel.json`](https://github.com/DotanVG/Orbital-Breach/blob/staging/vercel.json)
 - [GitHub Actions history](https://github.com/DotanVG/Orbital-Breach/actions)
+
+## Release promotion
+
+Every release, including hotfixes, must first pass the normal checks and a smoke test on staging. Record the staged commit or artifact and tested scope. If staging includes unrelated work, prepare a release branch from current `main` with only the approved staged commits or patches and their dependencies. Test that exact release candidate on staging before promoting it; never merge all of staging just to release a subset. Obtain explicit approval for production, use the normal merge and deploy gates, then verify the active production version. Back-sync shipped changes missing from staging without removing deliberate staging-only work.
+
+For multiplayer changes, verify both the Vercel client and the matching Render service. Check room health and the release impact on active matches before changing the production server.
